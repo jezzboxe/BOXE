@@ -1,10 +1,19 @@
-# build output
-/dist/
-# generated types
+# dependencies and build outputs
+node_modules/
+dist/
+.vercel/
 .astro/
-# dependencies
-/node_modules/
-# environment files
-.env*
-# editor
+
+# editor files and local secrets
+.env
+.env.*
+!.env.example
+.DS_Store
 .vscode/
+
+# Agent's local reference/archive and progress notes, not part of site delivery
+.walter/
+logs/
+
+# Netlify local build/cache
+.netlify/

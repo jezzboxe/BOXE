@@ -3,27 +3,93 @@
   "phone": "812-955-0627",
   "email": "xander@boxegardensllc.com",
   "topNav": [
-    {"label": "Services", "href": "/#services", "key": "services"},
-    {"label": "Our work", "href": "/work.html", "key": "work"},
-    {"label": "About", "href": "/about.html", "key": "about"},
-    {"label": "Blog", "href": "/blog", "key": "blog"}
+    {
+      "label": "Services",
+      "href": "/#services",
+      "key": "services"
+    },
+    {
+      "label": "Our work",
+      "href": "/work.html",
+      "key": "work"
+    },
+    {
+      "label": "About",
+      "href": "/about.html",
+      "key": "about"
+    },
+    {
+      "label": "Blog",
+      "href": "/blog",
+      "key": "blog"
+    }
   ],
   "menu": [
-    {"label": "Home", "href": "/"},
-    {"label": "Native plantings and lawn conversions", "href": "/native-plantings.html"},
-    {"label": "Water and stone", "href": "/water-and-stone.html"},
-    {"label": "Decks, fences and builds", "href": "/decks-and-fences.html"},
-    {"label": "Building and remodeling", "href": "/work.html#remodel"},
-    {"label": "Land, trails and homesteads", "href": "/land-and-trails.html"},
-    {"label": "Property care", "href": "/property-care.html"},
-    {"label": "Our work", "href": "/work.html"},
-    {"label": "About", "href": "/about.html"},
-    {"label": "Blog", "href": "/blog"}
+    {
+      "label": "Home",
+      "href": "/"
+    },
+    {
+      "label": "Native plantings and lawn conversions",
+      "href": "/native-plantings.html"
+    },
+    {
+      "label": "Water and stone",
+      "href": "/water-and-stone.html"
+    },
+    {
+      "label": "Decks, fences and builds",
+      "href": "/decks-and-fences.html"
+    },
+    {
+      "label": "Building and remodeling",
+      "href": "/work.html#remodel"
+    },
+    {
+      "label": "Land, trails and homesteads",
+      "href": "/land-and-trails.html"
+    },
+    {
+      "label": "Food forests and gardens",
+      "href": "/food-forests.html"
+    },
+    {
+      "label": "Chicken coops",
+      "href": "/chicken-coops.html"
+    },
+    {
+      "label": "Property care",
+      "href": "/property-care.html"
+    },
+    {
+      "label": "Our work",
+      "href": "/work.html"
+    },
+    {
+      "label": "About",
+      "href": "/about.html"
+    },
+    {
+      "label": "Blog",
+      "href": "/blog"
+    }
   ],
   "footerExtra": [
-    {"label": "Get a price", "href": "/estimate.html"},
-    {"label": "Privacy", "href": "/privacy"},
-    {"label": "Instagram", "href": "https://www.instagram.com/boxegardens"},
-    {"label": "Google reviews", "href": "https://maps.google.com/?cid=9821084615136031849"}
+    {
+      "label": "Get a price",
+      "href": "/estimate.html"
+    },
+    {
+      "label": "Privacy",
+      "href": "/privacy"
+    },
+    {
+      "label": "Instagram",
+      "href": "https://www.instagram.com/boxegardens"
+    },
+    {
+      "label": "Google reviews",
+      "href": "https://maps.google.com/?cid=9821084615136031849"
+    }
   ]
 }

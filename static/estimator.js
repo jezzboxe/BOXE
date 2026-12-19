@@ -27,6 +27,8 @@ const TYPES=[
  {k:'remodel',label:'Building or remodel',sub:'Additions, framing, roofing, drywall, floors',est:'custom',unit:'sq ft'},
  {k:'cleanout',label:'Yard cleanout',sub:'Junk, brush and debris hauled off',est:'custom',unit:''},
  {k:'mowing',label:'Mowing',sub:'Regular lawn service',est:'mowing',unit:''},
+ {k:'coop',label:'Chicken coop',sub:'Predator-proof coop and run, built on site',est:'coop',unit:''},
+ {k:'foodforest',label:'Food forest or garden',sub:'Fruit trees, berries and raised beds',est:'foodforest',unit:''},
  {k:'homestead',label:'Homestead or rural project',sub:'Off-grid builds, land planning, consults',est:'custom',unit:''},
  {k:'other',label:'Something else',sub:'Tell us about it',est:'custom',unit:''}
 ];
@@ -75,15 +77,17 @@ const OPT={
  mowing:['mowing','Mowing and care','Regular lawn service'],
  trail:['trail','Trail building','Woodland paths and trails'],
  invasive:['invasive','Invasive plant removal','Bush honeysuckle and other invaders'],
+ coop:['coop','Chicken coop','Predator-proof coop and run, built on site'],
+ foodforest:['foodforest','Food forest or garden','Fruit trees, berries and raised beds'],
  homestead:['homestead','Homestead or off-grid build','Cabins, outbuildings, footbridges, land planning'],
  other:['other','Something else','Tell us about it on the next pages']
 };
 const CATS=[
- {k:'yard',label:'Yard and native plantings',sub:'Lawn swaps, native beds, cleanup and care',img:'hero-native-800.webp',opts:['lawn','beds','raingarden','cleanout','mowing']},
+ {k:'yard',label:'Yard and native plantings',sub:'Lawn swaps, native beds, cleanup and care',img:'hero-native-800.webp',opts:['lawn','beds','foodforest','raingarden','coop','cleanout','mowing']},
  {k:'water',label:'Water and drainage',sub:'Wet yards, rain gardens, dry creek beds',img:'work11-800.webp',opts:['wetspot','raingarden','creek','downspout']},
  {k:'stone',label:'Stone and outdoor living',sub:'Patios, walls, steps, decks and fences',img:'hero1-800.webp',opts:['patio','wall','creek','deck','fence']},
  {k:'build',label:'Building and repair',sub:'Additions, roofs, remodels and repairs',img:'r1-framing-trusses-800.webp',opts:['remodel','inside','roof','deck','fence','repair','pressure']},
- {k:'land',label:'Land and homestead',sub:'Trails, invasives, off-grid and rural builds',img:'t4-bridge-repair-800.webp',opts:['trail','invasive','homestead']}
+ {k:'land',label:'Land and homestead',sub:'Trails, invasives, off-grid and rural builds',img:'t4-bridge-repair-800.webp',opts:['trail','invasive','coop','homestead']}
 ];
 /* Links can open a category: ?cat=water, or these ?src= tags. */
 const CAT_FROM_SRC={'hanger-winter':'water','meta-drainage':'water','meta-walls':'stone','meta-patio':'stone','meta-build':'build','meta-inside':'build'};
@@ -218,6 +222,15 @@ function jobFields(k){
   }else if(k==='cleanout'){
     h+='<fieldset><legend>How much is there?</legend>'+r('amount',[['truck','A pickup load','About one truck bed'],['trailer','A trailer load','Fills a 12 ft trailer'],['big','Several loads','A whole yard or outbuilding']],true)+'</fieldset>';
     h+='<fieldset><legend>Mostly</legend>'+r('kind',[['brush','Brush and limbs'],['junk','Junk and furniture'],['debris','Building debris'],['mix','A mix']])+'</fieldset>';
+  }else if(k==='coop'){
+    h+='<fieldset><legend>Which coop?</legend>'+r('model',[['townie','The Townie','3 to 5 hens. Built for Bloomington city lots'],['walkin','The Walk-In','6 to 9 hens. Ellettsville and small county lots'],['homestead','The Homestead','10 to 25 birds. County lots of 1 acre or more'],['biome','The Biome Run','About 20 hens with rotation cells. County lots of 5/8 acre or more'],['retrofit','Fix the coop I have','Predator audit and retrofit of an existing coop'],['unsure','Not sure yet','We will suggest one for your lot']],true)+'</fieldset>';
+    h+='<fieldset><legend>Where is the property?</legend>'+r('where',[['city','Bloomington city limits'],['county','Monroe County, outside town'],['ellettsville','Ellettsville'],['unsure','Not sure']])+'</fieldset>';
+    h+='<fieldset><legend>Is there an HOA?</legend>'+r('hoa',[['no','No'],['yes','Yes'],['unsure','Not sure']])+'</fieldset>';
+  }else if(k==='foodforest'){
+    h+='<fieldset><legend>Which size?</legend>'+r('pkg',[['patio','Patio Guild','A fruit tree guild and a raised bed, about 200 sq ft'],['grove','Backyard Grove','2 guilds, 2 raised beds and a berry hedge, about 800 sq ft'],['fulllot','Full Lot Forest','Front and back of a city lot, about 2,000 sq ft'],['homestead','Homestead Food Forest','A quarter acre or more, planted over 3 years'],['unsure','Not sure yet','We will suggest a layout for your yard']],true)+'</fieldset>';
+    h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
+    h+='<fieldset><legend>Black walnut trees in or next to the yard?</legend>'+r('walnut',[['no','No'],['yes','Yes'],['unsure','Not sure']])+'</fieldset>';
+    h+='<fieldset><legend>Was the house built before 1978?</legend>'+r('pre1978',[['no','No'],['yes','Yes'],['unsure','Not sure']])+'</fieldset>';
   }else if(k==='mowing'){
     h+='<fieldset><legend>Lawn size</legend>'+r('lawn',[['small','Small','A city lot'],['medium','Medium','Up to about half an acre'],['large','Large','An acre or more']],true)+'</fieldset>';
     h+='<fieldset><legend>How often?</legend>'+r('freq',[['weekly','Weekly'],['biweekly','Every two weeks'],['once','Just once']])+'</fieldset>';
@@ -310,6 +323,15 @@ function ballpark(){
       const V={small:[40,60],medium:[60,110],large:[120,250]}[x.lawn];
       if(x.freq==='once'){lo=V[0]*1.5;hi=V[1]*2;note='one-time mow, '+x.lawn+' lawn. Overgrown grass can run higher.'}
       else{const n=x.freq==='biweekly'?15:28;lo=V[0]*n;hi=V[1]*n;note=money(V[0])+' to '+money(V[1])+' a visit, about '+n+(x.freq==='biweekly'?' every-other-week':' weekly')+' visits April through October'}
+    }
+    else if(k==='coop'&&x.model&&x.model!=='unsure'){
+      const C={townie:[3695,'The Townie'],walkin:[6295,'The Walk-In'],homestead:[11595,'The Homestead'],biome:[22995,'The Biome Run']}[x.model];
+      if(x.model==='retrofit'){add(150,250);note='predator audit and retrofit of your existing coop. Bigger fixes are priced on site.'}
+      else{add(C[0],C[0]*1.1);note=C[1]+', installed and ready for birds. Grading, a long haul or extra screening can add to it; we site it on your lot first.'}
+    }
+    else if(k==='foodforest'&&x.pkg&&['patio','grove','fulllot'].includes(x.pkg)){
+      const F={patio:[2400,3400,'Patio Guild: a fruit tree guild and a raised bed'],grove:[7000,9500,'Backyard Grove: 2 guilds, 2 raised beds and a berry hedge'],fulllot:[15000,19000,'Full Lot Forest, front and back']}[x.pkg];
+      add(F[0],F[1]);note=F[2]+'. We adjust the design to your sun, soil and slope.';
     }
     else if(k==='repair'&&pick.length){
       const R={shed:[500,3000],roof:[500,3500],siding:[400,2000],deck:[500,2500],storm:[500,3000],other:[300,1500]};

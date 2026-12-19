@@ -1,0 +1,20 @@
+# Notes for Claude: BOXE Gardens website
+
+The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See README.md for how the site is built and how to add a page.
+
+## Workflow
+- Work on the `site-rebuild` branch. It is Netlify's production branch: every push goes live in about a minute.
+- Commit as yourself. The repo is public so Netlify's free plan builds commits from any author. Never rewrite history or force push.
+- Run `node build.mjs` before pushing and open the changed pages in a local browser (Playwright) at desktop and phone widths.
+- Never commit secrets. Keys live in Netlify (APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, PENNY_API_KEY) and in the Apps Script's script properties.
+
+## How the site works
+- Pages: `pages/*.html` (settings block + `<main>`), shared header/footer in `partials/`, menus in `site.json`.
+- Estimate form: `static/estimator.js`. It posts to `/api/uploadPhoto` and `/api/sendEmail` (Netlify functions), which call the Google Apps Script in `apps-script/Code.gs`. That script files each request in the Drive folder "BOXE website project photos" as a subfolder with `request.json`; Xander's estimate pipeline reads that format, so don't change it.
+- Blog: `/blog` is built by a Netlify function from Marblism's Penny feed.
+- Coop drawings: `static/images/coops/*.svg`, from the coop mockup canvas.
+
+## Writing and design
+- No em dashes. Plain, short copy. Xander dislikes text that sounds AI-written.
+- Keep the existing "field notebook" look (cream grid paper, Archivo Narrow headings, IBM Plex Mono labels, rust buttons). No gradients, emoji or generic stock looks.
+- Prices on service pages are general ranges; note that site conditions can add cost.

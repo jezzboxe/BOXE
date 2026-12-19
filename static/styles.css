@@ -497,8 +497,8 @@ display:block;font:500 14px 'IBM Plex Mono',monospace;color:var(--moss);margin-b
 @media(max-width:650px){#request .wrap{padding:20px 16px 34px!important}#request .panel{margin-top:14px}}
 
 /* The fieldbook pages are intentionally light. Do not inherit the legacy theme's automatic dark mode. */
-html,html[data-theme="dark"],:root[data-theme="dark"],:root:not([data-theme="light"]){color-scheme:only light!important;--bg:#F2EDE0!important;--panel:#FBF8F0!important;--ink:#1F241C!important;--soft:#4F5246!important;--line:#B9B6A6!important;--gold:#2F4A2C!important;--gold-deep:#2F4A2C!important;--rust:#C2491B!important;--moss:#2F4A2C!important;--moss-deep:#2F4A2C!important;--band:#F2EDE0!important;--band-ink:#1F241C!important;--band-soft:#4F5246!important;--btn:#C2491B!important;--btn-ink:#FFFFFF!important}
-html,body{background-color:#F2EDE0!important;color:#1F241C!important;color-scheme:only light!important}
+html,html[data-theme="dark"],:root[data-theme="dark"],:root:not([data-theme="light"]){color-scheme:light!important;--bg:#F2EDE0!important;--panel:#FBF8F0!important;--ink:#1F241C!important;--soft:#4F5246!important;--line:#B9B6A6!important;--gold:#2F4A2C!important;--gold-deep:#2F4A2C!important;--rust:#C2491B!important;--moss:#2F4A2C!important;--moss-deep:#2F4A2C!important;--band:#F2EDE0!important;--band-ink:#1F241C!important;--band-soft:#4F5246!important;--btn:#C2491B!important;--btn-ink:#FFFFFF!important}
+html,body{background-color:#F2EDE0!important;color:#1F241C!important;color-scheme:light!important}
 .fieldbook-request,.fieldbook-request *{color-scheme:light}
 .btn.ghost,.btn.ghost:visited{color:#1F241C!important;border-color:#1F241C!important}
 .phone,.mainnav a,.svclinks a,.revlink a,.rather a{color:#2F4A2C!important}

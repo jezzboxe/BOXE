@@ -1,0 +1,523 @@
+/* Project requests are delivered by the site's private email route. */
+const FORM_ENDPOINT='/api/sendEmail';
+const FORM_NAME='project-request';
+/* Show clients a ballpark range after they send. */
+const SHOW_BALLPARK=true;
+/* ================================== */
+(function(){
+'use strict';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v).replace(/,/g,''));return isFinite(n)?n:0};
+const r50=n=>Math.round(n/50)*50;
+const money=n=>'$'+Math.round(n).toLocaleString('en-US');
+const fmt=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+
+const TYPES=[
+ {k:'conversion',label:'Replace lawn with natives',sub:'Prairie or meadow instead of mowing',est:'conversion',unit:'sq ft'},
+ {k:'beds',label:'Native planting beds',sub:'New beds, or redo the ones you have',est:'native_beds',unit:'sq ft'},
+ {k:'rain',label:'Rain garden or drainage',sub:'Soggy spots, downspouts, runoff',est:'rain_garden',unit:'sq ft'},
+ {k:'invasive',label:'Invasive plant removal',sub:'Bush honeysuckle and other invaders',est:'tree_brush',unit:'acres'},
+ {k:'trail',label:'Trail building',sub:'Woodland paths and trails',est:'trail',unit:'linear ft'},
+ {k:'stone',label:'Dry creek bed or stonework',sub:'Creek beds, patios, fire circles, steps',est:'custom',unit:''},
+ {k:'deck',label:'Deck',sub:'New deck or a replacement',est:'deck',unit:'sq ft'},
+ {k:'fence',label:'Fence',sub:'Privacy, garden, deer or livestock',est:'custom',unit:'linear ft'},
+ {k:'pressure',label:'Pressure washing',sub:'House, driveway, deck, patio',est:'pressure',unit:''},
+ {k:'repair',label:'Repairs',sub:'Sheds, roofs, storm damage, odd jobs',est:'custom',unit:''},
+ {k:'remodel',label:'Building or remodel',sub:'Additions, framing, roofing, drywall, floors',est:'custom',unit:'sq ft'},
+ {k:'cleanout',label:'Yard cleanout',sub:'Junk, brush and debris hauled off',est:'custom',unit:''},
+ {k:'mowing',label:'Mowing',sub:'Regular lawn service',est:'mowing',unit:''},
+ {k:'homestead',label:'Homestead or rural project',sub:'Off-grid builds, land planning, consults',est:'custom',unit:''},
+ {k:'other',label:'Something else',sub:'Tell us about it',est:'custom',unit:''}
+];
+const T={};TYPES.forEach(t=>{T[t.k]=t});
+const STEPS=['Project','Property','Details','Photos','Contact'];
+const MIN_INSTALL=720,MIN_PW=250;
+
+const tk=n=>{if(window.boxeTrack)window.boxeTrack(n)};
+let step=0,sent=false,sending=false,lastPayload=null;
+/* Where this visitor came from: ?src=hanger, utm tags from ads, or the site that linked here. */
+const SRC=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new Map()}
+  let ref='';try{ref=document.referrer&&new URL(document.referrer).hostname!==location.hostname?document.referrer:''}catch(e){}
+  const v={src:q.get('src')||q.get('utm_source')||'',campaign:q.get('utm_campaign')||'',medium:q.get('utm_medium')||'',referrer:ref,page:location.pathname};
+  try{const old=JSON.parse(sessionStorage.getItem('boxe_src')||'null');if(old&&(old.src||old.referrer)&&!v.src&&!v.referrer)return old;sessionStorage.setItem('boxe_src',JSON.stringify(v))}catch(e){}
+  return v})();
+let s=blank();
+function blank(){return {types:[],picks:[],open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
+function d(k){if(!s.det[k])s.det[k]={size:'',surfaces:[]};return s.det[k]}
+
+function radios(path,name,opts,cur,stack){
+  return '<div class="choices'+(stack?' stack':'')+'">'+opts.map(o=>{
+    const sm=o[2]?'<small>'+esc(o[2])+'</small>':'';
+    return '<label class="ch"><input type="radio" name="'+name+'" value="'+esc(o[0])+'" data-p="'+path+'"'+(cur===o[0]?' checked':'')+'><span>'+esc(o[1])+sm+'</span></label>';
+  }).join('')+'</div>';
+}
+function text(id,path,val,attrs){return '<input id="'+id+'" data-p="'+path+'" value="'+esc(val)+'" '+(attrs||'type="text"')+'>'}
+
+/* ---- Project categories (step 1). Each option maps to one of the TYPES keys above, so pricing and the summary are unchanged. ---- */
+const OPT={
+ lawn:['conversion','Replace lawn with natives','Prairie or meadow instead of mowing'],
+ beds:['beds','Native planting beds','New beds, or redo the ones you have'],
+ raingarden:['rain','Rain garden','A planted basin that soaks up runoff',['rain','source','unsure']],
+ wetspot:['rain','Wet or soggy spot','Standing water, mud or runoff',['rain','source','lowspot']],
+ downspout:['rain','Downspouts and grading','Move water away from the house',['rain','source','downspout']],
+ creek:['stone','Dry creek bed','A stone channel that carries water',['stone','creek']],
+ patio:['stone','Patio or fire circle','Flagstone, pavers, a place for a fire',['stone','patio']],
+ wall:['stone','Retaining wall or steps','Hold a slope, add steps or terraces',['stone','wall']],
+ deck:['deck','Deck','New deck or a replacement'],
+ fence:['fence','Fence','Privacy, garden, deer or livestock'],
+ remodel:['remodel','Addition or remodel','Additions, framing, finishing a room'],
+ inside:['remodel','Drywall, floors and paint','Inside work, any time of year',['remodel','drywall','floors','paint']],
+ roof:['repair','Roof or storm repair','Leaks, re-roofs, tree damage',['repair','roof']],
+ repair:['repair','Other repairs','Sheds, siding, stairs, odd jobs'],
+ pressure:['pressure','Pressure washing','House, driveway, deck, patio'],
+ cleanout:['cleanout','Yard cleanout','Junk, brush and debris hauled off'],
+ mowing:['mowing','Mowing and care','Regular lawn service'],
+ trail:['trail','Trail building','Woodland paths and trails'],
+ invasive:['invasive','Invasive plant removal','Bush honeysuckle and other invaders'],
+ homestead:['homestead','Homestead or off-grid build','Cabins, outbuildings, footbridges, land planning'],
+ other:['other','Something else','Tell us about it on the next pages']
+};
+const CATS=[
+ {k:'yard',label:'Yard and native plantings',sub:'Lawn swaps, native beds, cleanup and care',img:'hero-native-800.webp',opts:['lawn','beds','raingarden','cleanout','mowing']},
+ {k:'water',label:'Water and drainage',sub:'Wet yards, rain gardens, dry creek beds',img:'work11-800.webp',opts:['wetspot','raingarden','creek','downspout']},
+ {k:'stone',label:'Stone and outdoor living',sub:'Patios, walls, steps, decks and fences',img:'hero1-800.webp',opts:['patio','wall','creek','deck','fence']},
+ {k:'build',label:'Building and repair',sub:'Additions, roofs, remodels and repairs',img:'r1-framing-trusses-800.webp',opts:['remodel','inside','roof','deck','fence','repair','pressure']},
+ {k:'land',label:'Land and homestead',sub:'Trails, invasives, off-grid and rural builds',img:'t4-bridge-repair-800.webp',opts:['trail','invasive','homestead']}
+];
+/* Links can open a category: ?cat=water, or these ?src= tags. */
+const CAT_FROM_SRC={'hanger-winter':'water','meta-drainage':'water','meta-walls':'stone','meta-patio':'stone','meta-build':'build','meta-inside':'build'};
+const CAT_CSS='<style>'+
+ '.ec-cats{display:flex;flex-direction:column;gap:10px;margin:16px 0 12px}'+
+ '.ec-cat{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:#FBF8F0;color:#1F241C;border:2px solid #1F241C;border-radius:0;padding:8px 14px 8px 8px;min-height:88px;cursor:pointer;font:inherit;box-shadow:none}'+
+ '.ec-cat:hover{background:#F2EDE0}.ec-cat:focus-visible{outline:3px solid #C2491B;outline-offset:2px}'+
+ '.ec-cat img{width:104px;height:72px;object-fit:cover;flex-shrink:0;display:block}'+
+ '.ec-cat .ec-ct{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}'+
+ '.ec-cat .ec-ct b{font-family:"Archivo Narrow",sans-serif;font-weight:700;font-size:22px;line-height:1.1}'+
+ '.ec-cat .ec-ct span{font-size:15px;line-height:1.3;color:#4F5246}'+
+ '.ec-cat .ec-ct .ec-cn{align-self:flex-start;margin-top:4px;font-style:normal;font-family:"IBM Plex Mono",monospace;font-size:12px;line-height:1.2;background:#2F4A2C;color:#F2EDE0;padding:4px 8px;white-space:nowrap}'+
+ '.ec-cat .ec-chev{font-family:"IBM Plex Mono",monospace;font-size:26px;line-height:1;width:22px;text-align:center;flex-shrink:0}'+
+ '.ec-cat.open{background:#1F241C;color:#F2EDE0}.ec-cat.open .ec-ct span{color:#D9D4C4}.ec-cat.open .ec-ct .ec-cn{background:#C2491B;color:#FFFFFF}'+
+ '.ec-copts{border:2px solid #1F241C;border-top:0;margin-top:-10px;background:#FFFDF6;padding:2px 16px}'+
+ '.ec-copt{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px dashed #8A8C7E;cursor:pointer;border-radius:0}'+
+ '.ec-copts .ec-copt:last-child{border-bottom:0}'+
+ '.ec-copt input{width:22px;height:22px;margin:1px 0 0;accent-color:#2F4A2C;flex-shrink:0}'+
+ '.ec-copt b{display:block;font-size:17px;line-height:1.3}.ec-copt small{display:block;font-size:14px;line-height:1.35;color:#4F5246;margin-top:2px}'+
+ '.ec-copt.other{border:1px dashed #8A8C7E;padding:12px 14px;background:transparent}'+
+ '.ec-picked{font-family:"IBM Plex Mono",monospace;font-size:14px;line-height:1.5;margin:14px 0 0}'+
+ '@media (max-width:560px){.ec-cat{gap:10px;padding:6px 10px 6px 6px;min-height:76px}.ec-cat img{width:76px;height:60px}.ec-cat .ec-ct b{font-size:19px}.ec-cat .ec-ct span{font-size:14px}.ec-copts{padding:2px 12px}}'+
+ '</style>';
+function syncTypes(){
+  const ks=[];s.picks.forEach(id=>{const k=OPT[id]&&OPT[id][0];if(k&&!ks.includes(k))ks.push(k)});
+  s.types=ks.sort((a,b)=>TYPES.findIndex(t=>t.k===a)-TYPES.findIndex(t=>t.k===b));
+}
+function togglePick(id,on){
+  const o=OPT[id];if(!o)return;
+  if(on&&!s.picks.includes(id)){
+    s.picks.push(id);
+    /* Pre-check the matching answer on the details step, e.g. Retaining wall -> stone: wall. */
+    const pre=o[3];
+    if(pre){const x=d(pre[0]);if(pre[1]==='source'){if(!x.source)x.source=pre[2]}else pre.slice(1).forEach(v=>{if(!x.surfaces.includes(v))x.surfaces.push(v)})}
+  }
+  if(!on)s.picks=s.picks.filter(x=>x!==id);
+  syncTypes();
+}
+function stepProject(){
+  const picked=s.picks.map(id=>OPT[id][1]);
+  let h=CAT_CSS+'<h3>What kind of project?</h3><p class="help">Tap one to see what we do. Pick as many as you need.</p><div class="ec-cats">';
+  CATS.forEach(c=>{
+    const open=s.open.includes(c.k),n=c.opts.filter(id=>s.picks.includes(id)).length;
+    h+='<button type="button" class="ec-cat'+(open?' open':'')+'" data-cat="'+c.k+'" aria-expanded="'+open+'" aria-controls="cat_'+c.k+'">'+
+       '<img src="/images/'+c.img+'" alt="" loading="lazy"><span class="ec-ct"><b>'+esc(c.label)+'</b><span>'+esc(c.sub)+'</span>'+
+       (n?'<em class="ec-cn">'+n+' picked</em>':'')+'</span><span class="ec-chev" aria-hidden="true">'+(open?'\u2212':'+')+'</span></button>';
+    if(open)h+='<div class="ec-copts" id="cat_'+c.k+'">'+c.opts.map(id=>{const o=OPT[id];
+      return '<label class="ec-copt"><input type="checkbox" data-opt="'+id+'"'+(s.picks.includes(id)?' checked':'')+'><span><b>'+esc(o[1])+'</b><small>'+esc(o[2])+'</small></span></label>'}).join('')+'</div>';
+  });
+  h+='</div><label class="ec-copt other"><input type="checkbox" data-opt="other"'+(s.picks.includes('other')?' checked':'')+'><span><b>Not sure where it fits?</b><small>Pick this and tell us about it on the next pages</small></span></label>';
+  h+='<p class="ec-picked" aria-live="polite">'+(picked.length?'Picked: '+esc(picked.join(', ')):'Nothing picked yet.')+'</p>';
+  return h;
+}
+function stepProjectOld(){
+  return '<h3>What can we help with?</h3><p class="help">Pick everything that applies.</p><div class="types">'+TYPES.map(t=>
+    '<label class="tcard"><input type="checkbox" id="t_'+t.k+'" data-type="'+t.k+'"'+(s.types.includes(t.k)?' checked':'')+'><b>'+esc(t.label)+'</b><span>'+esc(t.sub)+'</span></label>').join('')+'</div>';
+}
+function stepProperty(){
+  const p=s.prop;
+  return '<h3>Where is the work?</h3><p class="help">We work across Monroe County and nearby.</p>'+
+   '<div class="fld"><label for="addr">Street address</label>'+text('addr','prop.address',p.address,'type="text" autocomplete="street-address"')+'</div>'+
+   '<div class="row"><div class="fld"><label for="city">City</label>'+text('city','prop.city',p.city,'type="text" autocomplete="address-level2"')+'</div>'+
+   '<div class="fld"><label for="zip">ZIP <span class="opt">(optional)</span></label>'+text('zip','prop.zip',p.zip,'type="text" inputmode="numeric" autocomplete="postal-code"')+'</div></div>'+
+   '<fieldset><legend>What kind of property?</legend>'+radios('prop.kind','pkind',[['home','Home'],['rental','Rental'],['business','Business'],['hoa','HOA or shared land'],['land','Land or acreage']],p.kind)+'</fieldset>'+
+   '<fieldset><legend>Are you the owner?</legend>'+radios('prop.owner','powner',[['yes','Yes'],['no','No, I manage it or am asking for someone']],p.owner)+'</fieldset>';
+}
+const SIZE_TIP={
+ 'sq ft':'Pace it off if you can. One long step is about 2.5 ft. A 20 by 30 ft area is 600 sq ft.',
+ 'linear ft':'A rough guess is fine. Google Maps can measure distance: right-click, then Measure distance.',
+ 'acres':'An acre is about the size of a football field without the end zones. A guess is fine.'
+};
+const QUICK={
+ conversion:[['1500','Part of a yard','about 1,500 sq ft'],['3000','A whole front yard','about 3,000 sq ft'],['8000','Most of the lot','about 8,000 sq ft']],
+ beds:[['50','One small bed','about 50 sq ft'],['200','A few beds','about 200 sq ft'],['500','A big planting area','about 500 sq ft']],
+ rain:[['100','Small','about 100 sq ft'],['200','Medium','about 200 sq ft'],['400','Large','about 400 sq ft']],
+ fence:[['100','One side of a yard','about 100 ft'],['200','A small backyard','about 200 ft'],['400','A big yard or pasture','about 400 ft']],
+ deck:[['120','Small','about 10 by 12 ft'],['250','Medium','about 12 by 20 ft'],['400','Large','about 16 by 25 ft']],
+ trail:[['200','Short','about 200 ft'],['500','Medium','about 500 ft'],['1000','Long','about 1,000 ft']],
+ invasive:[['0.25','A patch','about a quarter acre'],['0.5','A good chunk','about half an acre'],['1','A lot of it','about an acre'],['2','Woods full of it','2 acres or more']],
+ remodel:[['60','A small room','bathroom or laundry, about 60 sq ft'],['200','A large room','kitchen or bedroom, about 200 sq ft'],['600','Several rooms','or a small addition, about 600 sq ft']]
+};
+const PRICED=['conversion','beds','rain','invasive','trail','deck','fence','remodel'];
+function sizeField(k,label){
+  const t=T[k],x=d(k),q=QUICK[k]||[];
+  return '<div class="fld"><label for="sz_'+k+'">'+esc(label)+(PRICED.includes(k)?' <span class="opt">(gives you a price range right away)</span>':'')+'</label>'+
+   (q.length?'<div class="choices stack" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-bottom:6px">'+q.map(o=>'<button type="button" class="ch" data-fill="'+k+'" data-val="'+o[0]+'" aria-pressed="'+(x.preset&&x.size===o[0])+'"'+(x.preset&&x.size===o[0]?' style="border-color:var(--moss);background:color-mix(in srgb,var(--moss) 14%,var(--panel))"':'')+'><span style="text-align:left">'+esc(o[1])+'<small>'+esc(o[2])+'</small></span></button>').join('')+'</div>':'')+
+   text('sz_'+k,'det.'+k+'.size',x.size,'type="text" inputmode="decimal" placeholder="Or type a size in '+t.unit+'"')+
+   '<div class="tip">'+SIZE_TIP[t.unit]+'</div></div>';
+}
+const SUN=[['full','Full sun','6 or more hours'],['part','Part sun','3 to 6 hours'],['shade','Mostly shade','Under trees']];
+const WET=[['dry','Dry'],['average','Average'],['wet','Stays wet after rain']];
+const NOW=[['lawn','Lawn'],['weeds','Weeds or overgrown'],['beds','Existing beds'],['bare','Bare soil']];
+function jobFields(k){
+  const x=d(k),r=(f,o,st)=>radios('det.'+k+'.'+f,k+'_'+f,o,x[f],st);
+  let h='<div class="job"><h4>'+esc(T[k].label)+'</h4>';
+  if(k==='conversion'||k==='beds'||k==='rain'){
+    h+=sizeField(k,k==='conversion'?'About how much lawn?':'About how big?');
+    h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset><fieldset><legend>Soil moisture</legend>'+r('moist',WET)+'</fieldset><fieldset><legend>What is there now?</legend>'+r('now',NOW)+'</fieldset>';
+    if(k==='rain')h+='<fieldset><legend>Where does the water come from?</legend>'+r('source',[['downspout','A downspout'],['runoff','Runoff from a slope, driveway or street'],['lowspot','A low spot that puddles'],['unsure','Not sure']])+'</fieldset>';
+  }else if(k==='invasive'){
+    h+=sizeField(k,'About how much area?');
+    h+='<fieldset><legend>How thick is it?</legend>'+r('density',[['light','Light','Scattered shrubs, easy to walk through'],['medium','Medium','Patches, some spots hard to walk'],['heavy','Heavy','A wall of brush, you can\'t see far']],true)+'</fieldset>';
+  }else if(k==='trail'){
+    h+=sizeField(k,'About how long?');
+    h+='<fieldset><legend>Ground</legend>'+r('terrain',[['flat','Mostly flat'],['rolling','Rolling'],['steep','Steep hillside']])+'</fieldset><fieldset><legend>Surface</legend>'+r('surface',[['natural','Natural dirt'],['gravel','Gravel'],['unsure','Not sure']])+'</fieldset>';
+  }else if(k==='deck'){
+    h+=sizeField(k,'About how big?');
+    h+='<fieldset><legend>Material</legend>'+r('material',[['pt','Pressure-treated wood'],['composite','Composite'],['unsure','Not sure']])+'</fieldset><fieldset><legend>Height</legend>'+r('height',[['ground','At ground level'],['raised','Raised, needs stairs']])+'</fieldset><fieldset><legend>Is there an old deck to remove?</legend>'+r('remove',[['yes','Yes'],['no','No']])+'</fieldset>';
+  }else if(k==='pressure'){
+    const SURF=[['house','House siding'],['driveway','Driveway'],['walks','Walks and patio'],['deck','Deck'],['fence','Fence']];
+    h+='<fieldset><legend>What needs washing?</legend><div class="choices">'+SURF.map(o=>'<label class="ch"><input type="checkbox" data-multi="det.pressure.surfaces" value="'+o[0]+'"'+(x.surfaces.includes(o[0])?' checked':'')+'><span>'+o[1]+'</span></label>').join('')+'</div></fieldset>';
+    h+='<fieldset><legend>How many stories is the house?</legend>'+r('stories',[['1','1'],['2','2'],['3','3']])+'</fieldset>';
+    h+='<div class="row"><div class="fld"><label for="pw_dw">Driveway and walks <span class="opt">(sq ft, optional)</span></label>'+text('pw_dw','det.pressure.flat',x.flat||'','type="text" inputmode="decimal" placeholder="A two-car driveway is about 500"')+'</div>'+
+       '<div class="fld"><label for="pw_dk">Deck or patio <span class="opt">(sq ft, optional)</span></label>'+text('pw_dk','det.pressure.deckArea',x.deckArea||'','type="text" inputmode="decimal"')+'</div></div>';
+  }else if(k==='fence'){
+    h+=sizeField(k,'About how long?');
+    h+='<fieldset><legend>Style</legend>'+r('style',[['privacy','Privacy'],['shadowbox','Shadowbox'],['picket','Picket'],['rail','Split rail or farm'],['wire','Hog wire, deer or livestock'],['unsure','Not sure']])+'</fieldset>';
+    h+='<fieldset><legend>Height</legend>'+r('height',[['4','About 4 ft'],['6','About 6 ft'],['8','8 ft or taller'],['unsure','Not sure']])+'</fieldset>';
+    h+='<fieldset><legend>Gates</legend>'+r('gates',[['0','None'],['1','One'],['2','Two or more']])+'</fieldset>';
+    h+='<fieldset><legend>Is there an old fence to remove?</legend>'+r('remove',[['yes','Yes'],['no','No']])+'</fieldset>';
+  }else if(k==='stone'){
+    const W=[['creek','Dry creek bed'],['patio','Patio'],['fire','Fire circle'],['steps','Steps'],['wall','Retaining wall'],['edging','Stone edging']];
+    h+='<fieldset><legend>What are you thinking? <span class="opt">(pick any)</span></legend><div class="choices">'+W.map(o=>'<label class="ch"><input type="checkbox" data-multi="det.stone.surfaces" value="'+o[0]+'"'+(x.surfaces.includes(o[0])?' checked':'')+'><span>'+o[1]+'</span></label>').join('')+'</div></fieldset>';
+    h+='<fieldset><legend>Rough size</legend>'+r('scale',[['small','Small','A short run or a small pad'],['medium','Medium','About the size of a car'],['large','Large','Bigger than a two-car garage']],true)+'</fieldset>';
+  }else if(k==='repair'||k==='remodel'){
+    if(k==='remodel')h+=sizeField(k,'About how big is the space?');
+    const W=k==='repair'?[['shed','Shed or outbuilding'],['roof','Roof'],['siding','Siding or trim'],['deck','Deck or stairs'],['storm','Storm or tree damage'],['other','Something else']]
+      :[['addition','Addition'],['framing','Framing'],['roofing','Roofing'],['drywall','Drywall'],['floors','Floors'],['paint','Painting'],['other','Something else']];
+    h+='<fieldset><legend>What kind of work? <span class="opt">(pick any)</span></legend><div class="choices">'+W.map(o=>'<label class="ch"><input type="checkbox" data-multi="det.'+k+'.surfaces" value="'+o[0]+'"'+(x.surfaces.includes(o[0])?' checked':'')+'><span>'+o[1]+'</span></label>').join('')+'</div></fieldset>';
+    if(k==='repair')h+='<fieldset><legend>Is anything leaking or unsafe right now?</legend>'+r('urgent',[['yes','Yes, it\'s urgent'],['no','No']])+'</fieldset>';
+    else h+='<fieldset><legend>Do you have plans or drawings?</legend>'+r('plans',[['yes','Yes'],['no','No'],['partly','Some sketches']])+'</fieldset>';
+  }else if(k==='cleanout'){
+    h+='<fieldset><legend>How much is there?</legend>'+r('amount',[['truck','A pickup load','About one truck bed'],['trailer','A trailer load','Fills a 12 ft trailer'],['big','Several loads','A whole yard or outbuilding']],true)+'</fieldset>';
+    h+='<fieldset><legend>Mostly</legend>'+r('kind',[['brush','Brush and limbs'],['junk','Junk and furniture'],['debris','Building debris'],['mix','A mix']])+'</fieldset>';
+  }else if(k==='mowing'){
+    h+='<fieldset><legend>Lawn size</legend>'+r('lawn',[['small','Small','A city lot'],['medium','Medium','Up to about half an acre'],['large','Large','An acre or more']],true)+'</fieldset>';
+    h+='<fieldset><legend>How often?</legend>'+r('freq',[['weekly','Weekly'],['biweekly','Every two weeks'],['once','Just once']])+'</fieldset>';
+  }else{
+    h+='<p class="help">Describe it in the box below: how big it is, what\'s there now, and what you want it to be.</p>';
+  }
+  return h+'</div>';
+}
+function stepDetails(){
+  let h='<h3>Tell us more</h3><p class="help">Answer what you can. "Not sure" is fine.</p>';
+  h+=s.types.map(jobFields).join('');
+  h+='<div class="job"><h4>Anything else</h4>';
+  h+='<div class="fld"><label for="desc">What do you have in mind?</label><textarea id="desc" data-p="desc" placeholder="For example: we want the front yard to be all natives, with a path to the porch. Keep the backyard lawn for the dog.">'+esc(s.desc)+'</textarea></div>';
+  h+='<fieldset><legend>Can a truck and trailer get within about 50 ft of the work?</legend>'+radios('access','access',[['yes','Yes'],['no','No'],['unsure','Not sure']],s.access)+'</fieldset>';
+  h+='<div class="fld"><label for="gate">Gate width, if there is one <span class="opt">(optional)</span></label>'+text('gate','gate',s.gate,'type="text" placeholder="For example: 4 ft"')+'</div></div>';
+  return h;
+}
+function stepPhotos(){
+  let h='<h3>Add photos</h3><p class="help">Photos let us price most jobs without a first visit. Take a few wide shots of the whole area, then closer shots of problem spots and the way in for equipment.</p>';
+  h+='<div class="drop" id="drop"><label class="btn sm pick" for="photoIn">Choose photos</label><input id="photoIn" type="file" accept="image/*" multiple hidden><div>or drag them here. Up to 10.</div></div>';
+  h+='<div class="phs">'+s.photos.map((p,i)=>'<div class="pv"><img src="'+p.url+'" alt="'+esc(p.caption||p.name)+'"><input id="cap_'+i+'" data-cap="'+i+'" value="'+esc(p.caption)+'" placeholder="What is this?" aria-label="Caption for photo '+(i+1)+'"><button type="button" data-rm="'+i+'">Remove</button></div>').join('')+'</div>'+(sending?'<p class="help" role="status">Uploading selected photos securely to the project folder, then sending your request. Leave this page open.</p>':'');
+  if(!s.photos.length)h+='<p class="help" style="margin-top:10px">No photos yet. You can skip this, but we may need to visit before we can price the job.</p>';
+  return h;
+}
+function stepContact(){
+  const c=s.contact;
+  let h='<h3>Timing and how to reach you</h3>';
+  h+='<fieldset><legend>When would you like this done?</legend>'+radios('timing','timing',[['asap','As soon as possible'],['season','This season'],['spring','Next spring'],['flexible','Flexible']],s.timing)+'</fieldset>';
+  h+='<fieldset><legend>Rough budget <span class="opt">(optional)</span></legend>'+radios('budget','budget',[['u1','Under $1,000'],['1-3','$1,000 to $3,000'],['3-7','$3,000 to $7,500'],['7-15','$7,500 to $15,000'],['15+','Over $15,000'],['unsure','Not sure yet']],s.budget)+'</fieldset>';
+  if(s.types.some(k=>['conversion','beds','rain','invasive'].includes(k)))
+    h+='<label class="ch" style="margin-bottom:16px;border-radius:6px"><input type="checkbox" id="cs" data-bool="costshare"'+(s.costshare?' checked':'')+'><span>I would like to hear about cost-share programs that can help pay for native plantings and invasive removal</span></label>';
+  h+='<div class="fld"><label for="cname">Your name</label>'+text('cname','contact.name',c.name,'type="text" autocomplete="name"')+'</div>';
+  h+='<div class="row"><div class="fld"><label for="cemail">Email</label>'+text('cemail','contact.email',c.email,'type="email" autocomplete="email"')+'</div><div class="fld"><label for="cphone">Phone</label>'+text('cphone','contact.phone',c.phone,'type="tel" autocomplete="tel"')+'</div></div>';
+  h+='<p class="tip" style="margin:-8px 0 12px">An email or a phone number is enough. Both is better.</p>';
+  h+='<fieldset><legend>Best way to reach you</legend>'+radios('contact.pref','pref',[['email','Email'],['call','Call'],['text','Text']],c.pref)+'</fieldset>';
+  h+='<div class="fld"><label for="heard">How did you hear about us? <span class="opt">(optional)</span></label>'+text('heard','contact.heard',c.heard)+'</div>';
+  return h;
+}
+
+function ballpark(){
+  const B=s.budget;
+  return s.types.map(k=>{
+    const x=d(k),sz=num(x.size),t=T[k],pick=x.surfaces||[];
+    let lo=0,hi=0,note='';
+    const per=(a,b,min,unit)=>{lo=Math.max(min,sz*a);hi=Math.max(min,sz*b);note=fmt(sz)+' '+unit};
+    const add=(a,b)=>{lo+=a;hi+=b};
+    if(k==='conversion'&&sz){per(0.25,0.60,MIN_INSTALL,'sq ft, seeded');note+='. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.'+(sz<5000?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
+    else if(k==='beds'&&sz)per(7,12,MIN_INSTALL,'sq ft with plants and mulch');
+    else if(k==='rain'&&sz){per(14,22,MIN_INSTALL,'sq ft');if(x.source==='runoff'||x.source==='lowspot')note+='. Grading or an overflow path can add to this; we check the slope from survey data before we price it.'}
+    else if(k==='invasive'&&sz&&x.density){const R={light:[500,900],medium:[1500,3000],heavy:[4000,8000]}[x.density];per(R[0],R[1],MIN_INSTALL,(sz===1?'acre, ':'acres, ')+x.density)}
+    else if(k==='trail'&&sz){const steep=x.terrain==='steep';per(steep?15:6,steep?25:12,MIN_INSTALL,'ft of trail'+(steep?', hand-built on a slope':''));if(x.surface==='gravel'){add(sz*6,sz*12);note+=', with gravel'}}
+    else if(k==='deck'&&sz){const R={pt:[35,50],composite:[50,75]}[x.material]||[35,75];per(R[0],R[1],0,'sq ft');if(x.height==='raised'){add(800,2500);note+=', raised with stairs'}if(x.remove==='yes'){add(sz*3,sz*6);note+=', old deck removed'}note+='. Railing is priced after we see photos.'}
+    else if(k==='pressure'&&pick.length){
+      const parts=[];
+      if(pick.includes('house')){const H={'1':[300,500],'2':[450,800],'3':[650,1100]}[x.stories||'2'];add(H[0],H[1]);parts.push('house')}
+      if(pick.includes('driveway')||pick.includes('walks')){const f=num(x.flat);if(f)add(f*0.20,f*0.30);else add(120,300);parts.push('driveway and walks')}
+      if(pick.includes('deck')){const f=num(x.deckArea);if(f)add(f*0.40,f*0.60);else add(150,350);parts.push('deck')}
+      if(pick.includes('fence')){add(150,450);parts.push('fence')}
+      if(lo){lo=Math.max(MIN_PW,lo);hi=Math.max(MIN_PW,hi)}
+      note=parts.join(', ');
+    }
+    else if(k==='fence'&&sz){
+      const R={privacy:[30,50],shadowbox:[35,55],picket:[22,38],rail:[15,28],wire:[8,18],unsure:[15,50]}[x.style||'unsure'];
+      const tall=x.height==='8'?1.25:x.height==='4'&&(x.style==='privacy'||x.style==='shadowbox')?0.8:1;
+      per(R[0]*tall,R[1]*tall,MIN_INSTALL,'ft of '+(x.style&&x.style!=='unsure'?({privacy:'privacy',shadowbox:'shadowbox',picket:'picket',rail:'split rail or farm',wire:'wire'}[x.style])+' ':'')+'fence');
+      const g=num(x.gates);if(g){add(g*250,g*600);note+=', '+(g>1?'2 or more gates':'1 gate')}
+      if(x.remove==='yes'){add(sz*3,sz*7);note+=', old fence removed'}
+    }
+    else if(k==='stone'&&(pick.length||x.scale)){
+      const sc=x.scale||'medium';
+      const P={creek:{small:[1200,2500],medium:[2500,5000],large:[5000,10000]},
+               patio:{small:[1500,3000],medium:[3000,6000],large:[8000,16000]},
+               fire:{small:[800,1500],medium:[1500,3000],large:[3000,6000]},
+               steps:{small:[900,2000],medium:[2000,4500],large:[4500,9000]},
+               wall:{small:[2000,4000],medium:[5000,10000],large:[12000,25000]},
+               edging:{small:[720,1200],medium:[1200,2500],large:[2500,5000]}};
+      const N={creek:'dry creek bed',patio:'patio',fire:'fire circle',steps:'steps',wall:'retaining wall',edging:'stone edging'};
+      const items=pick.length?pick:['creek'];
+      items.forEach(p=>{const r=P[p]&&P[p][sc];if(r)add(r[0],r[1])});
+      if(items.length>1){lo*=0.9;hi*=0.9}
+      lo=Math.max(MIN_INSTALL,lo);hi=Math.max(MIN_INSTALL,hi);
+      note=sc+' '+items.map(p=>N[p]).join(', ')+(items.includes('creek')||items.includes('wall')?'. We check the slope and drainage from survey data before the final price.':'');
+    }
+    else if(k==='cleanout'&&x.amount){
+      const R={truck:[250,500],trailer:[500,1000],big:[1200,3500]}[x.amount];add(R[0],R[1]);
+      if(x.kind==='debris'||x.kind==='mix'){lo*=1.15;hi*=1.25}
+      note={truck:'about a pickup load',trailer:'about a trailer load',big:'several loads'}[x.amount]+(x.kind?', '+({brush:'brush and limbs',junk:'junk and furniture',debris:'building debris',mix:'a mix'}[x.kind]):'')+'. Includes hauling and dump fees.';
+    }
+    else if(k==='mowing'&&x.lawn){
+      const V={small:[40,60],medium:[60,110],large:[120,250]}[x.lawn];
+      if(x.freq==='once'){lo=V[0]*1.5;hi=V[1]*2;note='one-time mow, '+x.lawn+' lawn. Overgrown grass can run higher.'}
+      else{const n=x.freq==='biweekly'?15:28;lo=V[0]*n;hi=V[1]*n;note=money(V[0])+' to '+money(V[1])+' a visit, about '+n+(x.freq==='biweekly'?' every-other-week':' weekly')+' visits April through October'}
+    }
+    else if(k==='repair'&&pick.length){
+      const R={shed:[500,3000],roof:[500,3500],siding:[400,2000],deck:[500,2500],storm:[500,3000],other:[300,1500]};
+      pick.forEach(p=>{const r=R[p];if(r)add(r[0],r[1])});
+      lo=Math.max(300,lo);hi=Math.max(lo*2,hi);
+      note='typical range for '+pick.length+(pick.length>1?' repairs':' repair')+' like this. Photos narrow it down a lot.';
+    }
+    else if(k==='remodel'&&(sz||pick.length)){
+      const area=sz||150;
+      /* per sq ft of floor low, high, then the smallest job of that kind low, high */
+      const R={addition:[180,300,20000,45000],framing:[15,30,800,2000],roofing:[8,15,1500,4000],drywall:[10,18,1200,2500],
+               floors:[8,18,800,2000],paint:[3,6,400,900],other:[10,30,1000,3000]};
+      const items=pick.length?pick:['other'];
+      items.forEach(p=>{const r=R[p];if(r)add(Math.max(r[2],area*r[0]),Math.max(r[3],area*r[1]))});
+      note=(sz?fmt(sz)+' sq ft of floor':'a typical room')+', '+items.map(p=>({addition:'addition',framing:'framing',roofing:'roofing',drywall:'drywall',floors:'floors',paint:'painting',other:'other work'}[p])).join(', ')+'. Fixtures, permits and surprises behind the walls are extra.';
+    }
+    const fallback=k==='homestead'?'Homestead projects vary too much to range from a form. We will call you to talk it through, usually within two business days.'
+      :k==='other'?'We will send a range after reading your description, usually within two business days.'
+      :'Answer the questions above and we can show a range. Otherwise we will price it after reviewing your photos.';
+    return {type:k,label:t.label,low:lo?r50(lo):null,high:hi?r50(hi):null,note:lo?note:fallback};
+  });
+}
+function payload(){
+  const bp=ballpark();
+  return {
+    submitted_at:new Date().toISOString(),source:'BOXE Gardens website',
+    projects:s.types.map(k=>{const x=d(k),out={type:k,label:T[k].label,estimator_type:T[k].est};
+      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';
+      if(x.surfaces.length)ans[k==='pressure'?'surfaces':'picked']=x.surfaces.slice();
+      if(T[k].unit)out.size=num(x.size)>0?{value:num(x.size),unit:T[k].unit}:null;
+      out.answers=ans;const b=bp.find(r=>r.type===k);out.ballpark=b&&b.low?{low:b.low,high:b.high,note:b.note}:null;return out}),
+    property:{address:s.prop.address.trim(),city:s.prop.city.trim(),zip:s.prop.zip.trim(),property_type:s.prop.kind||null,is_owner:s.prop.owner||null,truck_access:s.access||null,gate_width:s.gate.trim()||null},
+    picked:s.picks.map(id=>OPT[id][1]),description:s.desc.trim(),timing:s.timing||null,budget:s.budget||null,cost_share_interest:!!s.costshare,
+    photos:s.photos.map((p,i)=>({field:'photo'+(i+1),filename:p.name,caption:p.caption,bytes:p.size,type:p.type})),
+    contact:{name:s.contact.name.trim(),email:s.contact.email.trim(),phone:s.contact.phone.trim(),preferred:s.contact.pref||null,heard_from:s.contact.heard.trim()||null},
+    traffic:SRC
+  };
+}
+function bpHTML(bp){
+  const priced=bp.filter(r=>r.low);
+  let h='<div class="bp"><div class="h">Ballpark from what you told us</div><table><tbody>'+bp.map(r=>'<tr><td>'+esc(r.label)+'<small>'+esc(r.note)+'</small></td><td class="n">'+(r.low?money(r.low)+' to '+money(r.high):'')+'</td></tr>').join('');
+  if(priced.length>1){const lo=priced.reduce((a,r)=>a+r.low,0),hi=priced.reduce((a,r)=>a+r.high,0);h+='<tr class="t"><td>Together</td><td class="n">'+money(lo)+' to '+money(hi)+'</td></tr>'}
+  return h+'</tbody></table></div><p class="tip">This is a range, not a quote. Your written estimate comes after we review your photos, and sometimes a short site visit.</p>';
+}
+
+function renderProg(){
+  $('#prog').innerHTML=STEPS.map((n,i)=>'<li class="'+(sent?'done':i===step?'on':i<step?'done':'')+'"'+(i===step&&!sent?' aria-current="step"':'')+'><span>'+(i+1)+' '+n+'</span></li>').join('');
+}
+function render(){
+  renderProg();$('#err').hidden=!!sending;
+  if(sent){renderDone();return}
+  $('#stepBody').innerHTML=[stepProject,stepProperty,stepDetails,stepPhotos,stepContact][step]();
+  if(sending&&step!==3)$('#stepBody').insertAdjacentHTML('afterbegin','<p class="help" role="status">Uploading your selected photos securely, then sending your request. Leave this page open.</p>');
+  $('#nav').innerHTML=(step?'<button class="btn ghost" type="button" id="back">Back</button>':'<span></span>')+'<button class="btn" type="submit" id="next"'+(sending?' disabled':'')+'>'+(step===4?(sending?'Uploading photos and sending...':'Send request'):'Continue')+'</button>';
+  if(step===3)bindDrop();
+}
+function renderDone(){
+  const p=lastPayload,bp=ballpark();
+  let h='<h3>Thanks, '+esc(p.contact.name.split(' ')[0]||'we got it')+'. We have your request.</h3><p class="help">We will reach you at '+esc(p.contact.email||p.contact.phone)+'.</p>';
+  if(SHOW_BALLPARK)h+=bpHTML(bp);
+  h+='<h4 style="font-family:var(--serif);font-size:19px;margin:18px 0 6px">What happens next</h4><ol class="next"><li>We review your request, usually within two business days.</li><li>If we need a closer look, we set up a short site visit.</li><li>You get a written estimate with a link to accept it.</li></ol>';
+  if(p.photos.length)h+='<p class="demo">Your photos were added to your project request. We store them privately in our Google Drive project folder.</p>';
+  $('#stepBody').innerHTML=h;
+  $('#nav').innerHTML='<button class="btn ghost" type="button" id="restart">Start a new request</button>';
+}
+function validate(){
+  if(step===0&&!s.types.length)return 'Pick at least one kind of project.';
+  if(step===1&&!s.prop.address.trim())return 'Add the street address for the work.';
+  if(step===4){
+    const c=s.contact;
+    if(!c.name.trim())return 'Add your name.';
+    if(!c.email.trim()&&!c.phone.trim())return 'Add an email or a phone number so we can reach you.';
+    if(c.email.trim()&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.email.trim()))return 'Check the email address. It should look like name@example.com.';
+  }
+  return '';
+}
+function loadBitmap(ph){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=rej;im.src=ph.url})}
+async function shrinkPhoto(ph){
+  /* Resize to 1600 px on the long side as a JPEG, so ten phone photos stay well under the upload limit. */
+  try{
+    const im=await loadBitmap(ph);
+    for(const [max,q] of [[1600,.82],[1400,.72],[1100,.65]]){
+      const sc=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight));
+      const cv=document.createElement('canvas');cv.width=Math.round(im.naturalWidth*sc);cv.height=Math.round(im.naturalHeight*sc);
+      cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);
+      const b=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));
+      if(b&&b.size<=700000)return b;
+      if(b&&max===1100)return b;
+    }
+  }catch(e){}
+  return ph.file.size<=1500000?ph.file:null;
+}
+const L=(arr,v)=>{const f=arr.find(x=>x[0]===v);return f?f[1]:v};
+function summaryText(p){
+  const c=p.contact,pr=p.property,out=[];
+  out.push('NEW PROJECT REQUEST','');
+  out.push('Name: '+c.name,'Email: '+(c.email||'none'),'Phone: '+(c.phone||'none'),'Best way to reach: '+(c.preferred||'not given'),'');
+  out.push('Address: '+pr.address+', '+pr.city+(pr.zip?' '+pr.zip:''),'Property: '+(pr.property_type||'not given')+', owner: '+(pr.is_owner||'not given'),'Truck access: '+(pr.truck_access||'not given')+(pr.gate_width?', gate '+pr.gate_width:''),'');
+  if(p.picked&&p.picked.length)out.push('Picked: '+p.picked.join(', '),'');
+  p.projects.forEach(x=>{
+    out.push('== '+x.label+' ==');
+    if(x.unit!==undefined||x.size!==undefined)out.push('Size: '+(x.size?x.size.value+' '+x.size.unit:'not given'));
+    Object.keys(x.answers).forEach(k=>out.push(k+': '+(Array.isArray(x.answers[k])?x.answers[k].join(', '):x.answers[k])));
+    out.push('Ballpark: '+(x.ballpark?'$'+x.ballpark.low.toLocaleString()+' to $'+x.ballpark.high.toLocaleString():'none'),'');
+  });
+  if(p.description)out.push('Description: '+p.description,'');
+  out.push('Timing: '+(p.timing||'not given'),'Budget: '+(p.budget||'not given'),'Cost-share interest: '+(p.cost_share_interest?'yes':'no'),'Heard about us: '+(c.heard_from||'not given'));
+  out.push('Photos: '+p.photos.length);
+  const tr=p.traffic||{};out.push('Came from: '+([tr.src,tr.campaign,tr.medium].filter(Boolean).join(' / ')||'no tag')+(tr.referrer?' (linked from '+tr.referrer+')':'')+', started on '+(tr.page||'?'));
+  return out.join('\n');
+}
+function ballparkText(){
+  if(!SHOW_BALLPARK)return '';
+  const pr=ballpark().filter(r=>r.low);
+  if(!pr.length)return 'We will price your project after we review your answers and photos.';
+  let t='Based on what you told us, here is a rough range. It is not a quote; your written estimate comes after we review your photos.\n'+pr.map(r=>'- '+r.label+': '+money(r.low)+' to '+money(r.high)).join('\n');
+  if(pr.length>1)t+='\n- Together: '+money(pr.reduce((a,r)=>a+r.low,0))+' to '+money(pr.reduce((a,r)=>a+r.high,0));
+  return t;
+}
+async function uploadPhoto(ph){
+  if(ph.drivePhoto)return ph.drivePhoto;
+  const image=await shrinkPhoto(ph);
+  if(!image)throw new Error('One of the photos could not be prepared. Please remove it or choose a smaller image.');
+  if(image.size>1500000)throw new Error('One photo is still too large after resizing. Please remove it or choose a smaller image.');
+  const filename=image.type==='image/jpeg'?ph.name.replace(/\.[^.]*$/, '')+'.jpg':ph.name;
+  const data=new FormData();
+  data.append('file',image,filename);
+  data.append('caption',ph.caption||'');
+  const response=await fetch('/api/uploadPhoto',{method:'POST',body:data});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.success||!result.photo)throw new Error(result.error||'A photo could not be uploaded. Please try again.');
+  ph.drivePhoto=result.photo;
+  return ph.drivePhoto;
+}
+async function send(p){
+  const uploadedPhotos=[];
+  for(const ph of s.photos)uploadedPhotos.push({photo:await uploadPhoto(ph),caption:ph.caption||''});
+  const body={
+    company_website:'',
+    name:p.contact.name,
+    email:p.contact.email,
+    phone:p.contact.phone,
+    address:p.property.address+', '+p.property.city+(p.property.zip?' '+p.property.zip:''),
+    projects:p.projects.map(x=>x.label).join(', '),
+    summary:summaryText(p),
+    ballpark:ballparkText(),
+    photoLinks:uploadedPhotos.map(({photo,caption})=>({id:photo.id,name:photo.name,webViewLink:photo.webViewLink,caption})),
+  };
+  const response=await fetch(FORM_ENDPOINT,{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify(body),
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok||!result.success)throw new Error(result.error||'Your request could not be sent. Please try again.');
+}
+
+function setPath(path,v){const k=path.split('.');let o=s;for(let i=0;i<k.length-1;i++){if(k[i]==='det'){o=d(k[++i]);continue}o=o[k[i]]}o[k[k.length-1]]=v}
+function getPath(path){const k=path.split('.');let o=s;for(let i=0;i<k.length;i++){if(k[i]==='det'){o=d(k[++i]);continue}o=o[k[i]]}return o}
+const form=$('#form');
+form.addEventListener('input',ev=>{
+  const el=ev.target;
+  if(el.dataset.opt){const id=el.dataset.opt;togglePick(id,el.checked);render();const nx=document.querySelector('[data-opt="'+id+'"]');if(nx)nx.focus();return}
+  if(el.dataset.type){const k=el.dataset.type;if(el.checked&&!s.types.includes(k))s.types.push(k);if(!el.checked)s.types=s.types.filter(x=>x!==k);s.types.sort((a,b)=>TYPES.findIndex(t=>t.k===a)-TYPES.findIndex(t=>t.k===b));return}
+  if(el.dataset.multi){const arr=getPath(el.dataset.multi),i=arr.indexOf(el.value);if(el.checked&&i<0)arr.push(el.value);if(!el.checked&&i>=0)arr.splice(i,1);return}
+  if(el.dataset.bool){s[el.dataset.bool]=el.checked;return}
+  if(el.dataset.cap!==undefined){s.photos[+el.dataset.cap].caption=el.value;return}
+  if(el.id==='photoIn')return;
+  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=false}
+});
+form.addEventListener('change',ev=>{if(ev.target.id==='photoIn'){addPhotos(ev.target.files);ev.target.value=''}});
+form.addEventListener('submit',async ev=>{
+  ev.preventDefault();
+  if(sending)return;
+  if($('#company_website').value)return;
+  const e=validate();
+  if(e){const b=$('#err');b.textContent=e;b.hidden=false;return}
+  if(step<4){step++;tk('estimate-step-'+(step+1)+'-'+STEPS[step].toLowerCase());render();$('#prog').scrollIntoView({block:'start'});return}
+  lastPayload=payload();sending=true;render();
+  try{await send(lastPayload);sending=false;sent=true;tk('estimate-sent');render();$('#prog').scrollIntoView({block:'start'})}
+  catch(err){sending=false;const b=$('#err');b.textContent=(err&&err.message?err.message:'Your request didn\'t go through. Please try again.')+' You can also call us at 812-955-0627.';b.hidden=false;render()}
+});
+form.addEventListener('click',ev=>{
+  const t=ev.target;
+  if(t.id==='back'){step--;render();return}
+  if(t.closest&&t.closest('[data-cat]')){const k=t.closest('[data-cat]').dataset.cat;if(s.open.includes(k))s.open=s.open.filter(x=>x!==k);else{s.open.push(k);tk('estimate-cat-'+k)}render();const nb=document.querySelector('[data-cat="'+k+'"]');if(nb)nb.focus();return}
+  if(t.id==='restart'){s.photos.forEach(p=>URL.revokeObjectURL(p.url));s=blank();step=0;sent=false;render();return}
+  if(t.closest&&t.closest('[data-fill]')){const b=t.closest('[data-fill]'),k=b.dataset.fill;d(k).size=b.dataset.val;d(k).preset=true;render();return}
+  if(t.dataset.rm!==undefined){const p=s.photos.splice(+t.dataset.rm,1)[0];if(p)URL.revokeObjectURL(p.url);render()}
+});
+function addPhotos(files){
+  let skipped=0;
+  Array.from(files||[]).forEach(f=>{
+    if(!/^image\//.test(f.type)||s.photos.length>=10){skipped++;return}
+    s.photos.push({name:f.name,size:f.size,type:f.type,caption:'',file:f,url:URL.createObjectURL(f)});
+  });
+  render();
+  if(skipped){const b=$('#err');b.textContent=skipped+' file'+(skipped>1?'s were':' was')+' left out. Photos only, up to 10.';b.hidden=false}
+}
+function bindDrop(){
+  const z=$('#drop');if(!z)return;
+  z.addEventListener('dragover',e=>{e.preventDefault();z.classList.add('over')});
+  z.addEventListener('dragleave',()=>z.classList.remove('over'));
+  z.addEventListener('drop',e=>{e.preventDefault();z.classList.remove('over');addPhotos(e.dataTransfer.files)});
+}
+try{const q=new URLSearchParams(location.search).get('type');if(q)q.split(',').forEach(k=>{if(T[k]&&!s.types.includes(k))s.types.push(k)});s.types.sort((a,b)=>TYPES.findIndex(t=>t.k===a)-TYPES.findIndex(t=>t.k===b))}catch(e){}
+/* Open a category from ?cat= or a known ?src= tag, and turn any ?type= picks into category picks. */
+try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_SRC[SRC.src];if(c&&CATS.some(x=>x.k===c))s.open=[c];
+  s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
+render();
+})();

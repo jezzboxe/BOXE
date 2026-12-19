@@ -1,7 +1,0 @@
----
-import Layout from '../../layouts/Layout.astro';
-const { slug } = Astro.params;
-const response = await fetch(new URL(`/api/penny/posts/${slug}`, Astro.url));
-const post = response.ok ? await response.json() : null;
----
-<Layout title={post?.title || 'BOXE Gardens Blog'} description={post?.excerpt || 'Ideas from the BOXE Gardens crew.'}><main>{post ? <><h1>{post.title}</h1><article set:html={post.content || ''} /></> : <><h1>Post not found</h1><p><a href="/blog/">Back to the blog</a></p></>}</main></Layout>

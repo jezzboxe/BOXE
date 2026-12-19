@@ -1,7 +1,0 @@
----
-import Layout from '../../layouts/Layout.astro';
-const response = await fetch(new URL('/api/penny/posts', Astro.url));
-const data = response.ok ? await response.json() : { posts: [] };
-const posts = data.posts || [];
----
-<Layout title="BOXE Gardens Blog" description="Notes on native landscapes, outdoor builds, and land care in Bloomington."><main><h1>BOXE Gardens Blog</h1>{posts.length ? <ul>{posts.map((post) => <li><a href={`/blog/${post.slug}/`}>{post.title}</a></li>)}</ul> : <p>New posts are on the way.</p>}</main></Layout>

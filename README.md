@@ -6,7 +6,7 @@ The site at boxegardensllc.com, hosted on Netlify. Every push to GitHub rebuilds
 
 | Folder or file | What it holds |
 | --- | --- |
-| `pages/` | One file per page. Only the page's own content lives here. |
+| `pages/` | One file per page. Only the page's own content lives here1. |
 | `partials/` | The shared head, header and footer used by every page. |
 | `site.json` | Phone, email, the top menu, the phone menu and footer links. |
 | `static/` | Styles, scripts, images and icons, copied to the site as is. |

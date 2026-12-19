@@ -327,11 +327,11 @@ function ballpark(){
     else if(k==='coop'&&x.model&&x.model!=='unsure'){
       const C={townie:[3695,'The Townie'],walkin:[6295,'The Walk-In'],homestead:[11595,'The Homestead'],biome:[22995,'The Biome Run']}[x.model];
       if(x.model==='retrofit'){add(150,250);note='predator audit and retrofit of your existing coop. Bigger fixes are priced on site.'}
-      else{add(C[0],C[0]*1.1);note=C[1]+', installed and ready for birds. Grading, a long haul or extra screening can add to it; we site it on your lot first.'}
+      else{add(C[0],C[0]*1.2);note=C[1]+', installed and ready for birds. Siting work like grading, clearing, a long haul or screening can cost extra; we pick the spot on your lot first.'}
     }
     else if(k==='foodforest'&&x.pkg&&['patio','grove','fulllot'].includes(x.pkg)){
       const F={patio:[2400,3400,'Patio Guild: a fruit tree guild and a raised bed'],grove:[7000,9500,'Backyard Grove: 2 guilds, 2 raised beds and a berry hedge'],fulllot:[15000,19000,'Full Lot Forest, front and back']}[x.pkg];
-      add(F[0],F[1]);note=F[2]+'. We adjust the design to your sun, soil and slope.';
+      add(F[0],F[1]);note=F[2]+'. A general range: slopes, poor soil, tree removal, deer fencing or hard access can cost extra.';
     }
     else if(k==='repair'&&pick.length){
       const R={shed:[500,3000],roof:[500,3500],siding:[400,2000],deck:[500,2500],storm:[500,3000],other:[300,1500]};

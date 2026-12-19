@@ -621,3 +621,21 @@ h1,h2,h3,.home-blog-list a{font-family:'Archivo Narrow',Arial,sans-serif!importa
 .contest-note .tag{font-family:'IBM Plex Mono',monospace;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#C2491B;margin-right:8px}
 .contest-note a{color:#1F241C;font-weight:600}
 .contest-note{margin:-24px 0 40px}
+
+/* unified field book hero for every page that uses .phero */
+.phero .crumb{font-family:'IBM Plex Mono',monospace!important;font-size:14px;color:var(--ink);border-top:1px solid #1F241C;padding:8px 0 0;margin:0}
+.phero .crumb a{font-family:'IBM Plex Mono',monospace!important}
+.phero .kicker{font-family:'IBM Plex Mono',monospace!important;font-size:14px;font-weight:400;color:#4F5246;border-bottom:1px solid #1F241C;padding:2px 0 8px;margin:0}
+.phero h1{font-weight:700;font-size:clamp(44px,6vw,74px);line-height:.97;margin-top:24px}
+.phero p.lede{color:var(--ink)}
+.phero .ctas .btn{font-family:'Archivo Narrow',Arial,sans-serif!important;font-weight:700;font-size:20px;padding:15px 22px}
+.phero .wrap{align-items:start}
+.phero figure.photo{aspect-ratio:auto;overflow:visible;background:#FFFFFF;border:0;border-radius:0;padding:8px 8px 10px;box-shadow:0 2px 5px rgba(31,36,28,.18);transform:rotate(1.2deg);margin-top:18px}
+.phero figure.photo::before{content:"";position:absolute;top:-14px;left:44%;width:110px;height:28px;background:rgba(222,208,170,.9);transform:rotate(-3deg);z-index:1}
+.phero figure.photo img{height:440px;width:100%;object-fit:cover}
+.phero figure.photo figcaption{position:static;background:none;color:var(--ink);padding:8px 0 0;font-family:'IBM Plex Mono',monospace!important;font-size:13px!important;line-height:1.4}
+@media (max-width:900px){.phero figure.photo{transform:rotate(.8deg)}.phero figure.photo img{height:300px}}
+/* page-intro strip on Work and Privacy */
+.work-list>.eyebrow:first-child,.eyebrow.strip{font-family:'IBM Plex Mono',monospace!important;font-size:14px;font-weight:400;color:var(--ink);border-top:1px solid #1F241C;border-bottom:1px solid #1F241C;padding:8px 0;margin-bottom:22px}
+.ph1{font-weight:700;font-size:clamp(44px,6vw,74px);line-height:.97}
+.phero .crumb:not(:has(+ .kicker)){border-bottom:1px solid #1F241C;padding-bottom:8px}

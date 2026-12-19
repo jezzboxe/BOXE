@@ -75,6 +75,10 @@ export function build() {
     const { top, bottom } = chrome({ title: fm.title, description: fm.description, image: fm.image, path, nav: fm.nav, service: fm.service, mbar: fm.mbar ?? '/estimate.html', headExtra, scripts, businessSchema: fm.business_schema, cta: fm.cta || '/estimate.html' });
     writeFileSync(join(dist, f), top + main + '\n' + bottom);
   }
+  // sitemap.xml for Google: every page except 404, plus the blog index.
+  const today = new Date().toISOString().slice(0, 10);
+  const urls = pages.filter((f) => f !== '404.html').map((f) => site.domain + (f === 'index.html' ? '/' : '/' + f)).concat(site.domain + '/blog');
+  writeFileSync(join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc><lastmod>${today}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   // Blog pages are built on request from the Penny feed; they reuse this same header and footer.
   const blog = chrome({ title: '{{TITLE}}', description: '{{DESCRIPTION}}', path: '/blog', nav: 'blog' });
   mkdirSync(join(root, 'netlify', 'lib'), { recursive: true });

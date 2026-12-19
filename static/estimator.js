@@ -359,7 +359,7 @@ function renderProg(){
   $('#prog').innerHTML=STEPS.map((n,i)=>'<li class="'+(sent?'done':i===step?'on':i<step?'done':'')+'"'+(i===step&&!sent?' aria-current="step"':'')+'><span>'+(i+1)+' '+n+'</span></li>').join('');
 }
 function render(){
-  renderProg();$('#err').hidden=!!sending;
+  renderProg();$('#err').hidden=!!sending||sent;
   if(sent){renderDone();return}
   $('#stepBody').innerHTML=[stepProject,stepProperty,stepDetails,stepPhotos,stepContact][step]();
   if(sending&&step!==3)$('#stepBody').insertAdjacentHTML('afterbegin','<p class="help" role="status">Uploading your selected photos securely, then sending your request. Leave this page open.</p>');
@@ -487,6 +487,7 @@ form.addEventListener('submit',async ev=>{
   if($('#company_website').value)return;
   const e=validate();
   if(e){const b=$('#err');b.textContent=e;b.hidden=false;return}
+  $('#err').textContent='';
   if(step<4){step++;tk('estimate-step-'+(step+1)+'-'+STEPS[step].toLowerCase());render();$('#prog').scrollIntoView({block:'start'});return}
   lastPayload=payload();sending=true;render();
   try{await send(lastPayload);sending=false;sent=true;tk('estimate-sent');render();$('#prog').scrollIntoView({block:'start'})}

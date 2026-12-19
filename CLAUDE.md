@@ -16,5 +16,6 @@ The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See RE
 
 ## Writing and design
 - No em dashes. Plain, short copy. Xander dislikes text that sounds AI-written.
+- Dark mode lives in `static/dark.css` (loaded only for devices set to dark). New colors, especially inline ones, need a dark override there. Check new pages with Playwright `color_scheme="dark"` too.
 - Keep the existing "field notebook" look (cream grid paper, Archivo Narrow headings, IBM Plex Mono labels, rust buttons). No gradients, emoji or generic stock looks.
 - Prices on service pages are general ranges; note that site conditions can add cost.

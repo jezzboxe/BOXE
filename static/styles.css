@@ -615,3 +615,9 @@ h1,h2,h3,.home-blog-list a{font-family:'Archivo Narrow',Arial,sans-serif!importa
 .modgrid p{margin:0;color:var(--soft)}
 @media (max-width:900px){.modgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:540px){.modgrid{grid-template-columns:1fr;gap:12px}.modgrid li{display:grid;grid-template-columns:96px minmax(0,1fr);column-gap:14px;align-items:start;padding:14px}.modgrid img{grid-row:span 2;margin:0}.modgrid h3{font-size:19px}.modgrid p{font-size:16px;line-height:1.45}}
+
+/* coop contest notice */
+.contest-note p{margin:0;padding:14px 18px;border:2px solid #1F241C;background:#FBF8F0;font-size:16px;line-height:1.5}
+.contest-note .tag{font-family:'IBM Plex Mono',monospace;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#C2491B;margin-right:8px}
+.contest-note a{color:#1F241C;font-weight:600}
+.contest-note{margin:-24px 0 40px}

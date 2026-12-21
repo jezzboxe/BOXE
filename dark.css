@@ -1,0 +1,85 @@
+/* Night notebook: dark mode for people whose device is set to dark.
+   Loaded only under prefers-color-scheme: dark, after styles.css. */
+:root,html,html[data-theme="dark"],:root[data-theme="dark"],:root:not([data-theme="light"]){
+  color-scheme:dark!important;
+  --paper:#161D15;--bg:#161D15!important;--panel:#1E271D!important;--ink:#ECE6D3!important;--soft:#B8B6A0!important;
+  --line:#3C4838!important;--rule:#3C4838!important;--gold:#C9A64A!important;--gold-deep:#D8B85E!important;
+  --rust:#D2602F!important;--moss:#A9C48C!important;--moss-deep:#A9C48C!important;
+  --band:#1E271D!important;--band-ink:#ECE6D3!important;--band-soft:#B8B6A0!important;
+  --btn:#D2602F!important;--btn-ink:#FFFFFF!important;--warn:#3A2A20!important;
+  --logo-blend:normal!important;--logo-plate:transparent!important;--logo-pad:0!important;
+}
+html,body{background-color:#161D15!important;color:#ECE6D3!important}
+body,.blog-wrap,.article{background-color:#161D15!important;background-image:linear-gradient(rgba(236,230,211,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(236,230,211,.05) 1px,transparent 1px)!important;color:#ECE6D3!important}
+a{color:#D8B85E}
+h1,h2,h3,.ph1{color:#ECE6D3!important}
+.lede,.phero p.lede,p,li{color:inherit}
+.kicker,.eyebrow{color:#A9C48C!important}
+.phero .kicker,.work-list>.eyebrow:first-child,.eyebrow.strip{color:#B8B6A0!important}
+
+/* rules and borders that were near-black ink */
+.phero .crumb,.phero .kicker,.work-list>.eyebrow:first-child,.eyebrow.strip,.phero .crumb:not(:has(+ .kicker)){border-color:#8E9483!important}
+.home-closing-cta .wrap{border-color:#8E9483!important}
+.home-blog-list,.home-blog-list li,.owner-notes p{border-color:#3C4838!important}
+.home-blog-list a{color:#A9C48C!important}
+[style*="#1F241C"],[style*="#1f241c"]{border-color:#8E9483!important}
+[style*="color: #1F241C"],[style*="color:#1F241C"]{color:#ECE6D3!important}
+[style*="color: #4F5246"],[style*="color:#4F5246"]{color:#B8B6A0!important}
+[style*="color: #2F4A2C"],[style*="color:#2F4A2C"]{color:#A9C48C!important}
+[style*="solid #B9B6A6"],[style*="solid #b9b6a6"]{border-color:#3C4838!important}
+[style*="border-top: 6px solid #2F4A2C"]{border-top-color:#A9C48C!important}
+[style*="#8A8C7E"]{border-color:#6B7262!important}
+
+/* header, nav, buttons */
+.top{border-color:#8E9483!important}
+.phone,.mainnav a,.svclinks a,.revlink a,.rather a{color:#A9C48C!important}
+.mainnav a:hover,.svclinks a:hover,.crumb a:hover{color:#E58A5C!important}
+.crumb a,.morelinks a,.jump{color:#D8B85E!important}
+.btn,.btn.sm,.mbar .btn,#request .nav .btn{background:#D2602F!important;border-color:#D2602F!important;color:#FFFFFF!important}
+.btn.ghost,.btn.ghost:visited,.home-closing-actions .btn.ghost,#request .nav .btn.ghost{background:transparent!important;color:#ECE6D3!important;border-color:#8E9483!important}
+.mbar{background:#0E130D!important}
+.mbar .call{background:#0E130D!important;color:#ECE6D3!important;border-color:#3C4838!important}
+.top .menu,.menu nav{background:#161D15}
+
+/* panels and cards */
+.tile,.rev,.req .panel,.blog-wrap .card,.contest-note p,#request .tcard,#request .tcard:has(input:checked),.carelist li,.panel{background:#1E271D!important;color:#ECE6D3!important}
+.req .panel,.contest-note p{border-color:#8E9483!important}
+.contest-note a{color:#ECE6D3!important}
+.contest-note .tag{color:#E58A5C!important}
+#request .tcard span{color:#B8B6A0!important}
+#request .tcard:has(input:checked){border-color:#ECE6D3!important}
+#request .tcard input{accent-color:#A9C48C}
+#request .prog li{color:#ECE6D3!important;border-color:#6B7262!important}
+#request .prog li.on{background:#ECE6D3!important;color:#161D15!important;border-color:#ECE6D3!important}
+#request .prog li.done{background:#3C5A38!important;color:#ECE6D3!important;border-color:#3C5A38!important}
+input,select,textarea{background:#10160F;color:#ECE6D3;border-color:#6B7262}
+input::placeholder,textarea::placeholder{color:#8E9483}
+
+/* Photos stay printed photos: warm white frames, dark caption text */
+.hero figure,.servicebook .lead-photo,.servicebook .field-section figure,.phero figure.photo,
+[style*="background: #FFFFFF"],[style*="background:#FFFFFF"],[style*="background: #fff;"],[style*="background:#fff;"]{background:#E6DFCB!important;color:#1F241C!important;box-shadow:0 3px 10px rgba(0,0,0,.45)!important}
+.hero figure figcaption,.servicebook figure figcaption,.phero figure.photo figcaption,[style*="background: #FFFFFF"] figcaption,[style*="background:#FFFFFF"] figcaption{color:#1F241C!important}
+[style*="rgba(222,208,170,.9)"],.phero figure.photo::before{background:rgba(201,186,146,.85)!important}
+.photo{background:#1E271D}
+.photo img,.gal img,.slides img{filter:brightness(.92)}
+
+/* Drawings are pinned paper sheets: they keep a light page so the line work reads */
+[style*="background: #FBF8F0"],[style*="background:#FBF8F0"],[style*="background: #fffdf6"],[style*="background:#fffdf6"],.modgrid li{background:#E6DFCB!important;color:#1F241C!important;border-color:#E6DFCB!important}
+[style*="background: #FBF8F0"] *,[style*="background:#FBF8F0"] *,.modgrid li *{color:#1F241C!important}
+.modgrid p{color:#3F4337!important}
+
+/* footer */
+.foot,footer{color:#ECE6D3;border-color:#3C4838!important}
+.foot a,footer a{color:#D8B85E!important}
+
+/* page-level light overrides (home page) */
+html body .req,html body .req.gut,html body .band,html body .ctaend,html body .top,html body .foot,html body .callstrip{background:#161D15!important;color:#ECE6D3!important}
+html body .req .panel{background:#1E271D!important;border-color:#8E9483!important}
+html body #request .tcard,html body #request .tcard:has(input:checked){background:#1E271D!important}
+html body #request .tcard{border-color:#6B7262!important}
+html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
+[style*="color: #C2491B"],[style*="color:#C2491B"]{color:#E58A5C!important}
+/* review notes: pinned paper */
+[style*="background: #FFFDF6"],[style*="background:#FFFDF6"]{background:#E6DFCB!important;color:#1F241C!important}
+[style*="background: #FFFDF6"] *,[style*="background:#FFFDF6"] *,[style*="background: #fffdf6"] *{color:#1F241C!important}
+[style*="background: #FFFDF6"] [style*="color: #4F5246"]{color:#4F5246!important}

@@ -8,6 +8,9 @@ The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See RE
 - Run `node build.mjs` before pushing and open the changed pages in a local browser (Playwright) at desktop and phone widths.
 - Never commit secrets. Keys live in Netlify (APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, PENNY_API_KEY) and in the Apps Script's script properties.
 
+## Pending
+- Netlify build credits ran out for December 2026. Unpublished changes wait on the `january-update` branch: commit there with `[skip netlify]` in every message, and merge into `site-rebuild` in January to publish them as one deploy.
+
 ## How the site works
 - Pages: `pages/*.html` (settings block + `<main>`), shared header/footer in `partials/`, menus in `site.json`.
 - Estimate form: `static/estimator.js`. It posts to `/api/uploadPhoto` and `/api/sendEmail` (Netlify functions), which call the Google Apps Script in `apps-script/Code.gs`. That script files each request in the Drive folder "BOXE website project photos" as a subfolder with `request.json`; Xander's estimate pipeline reads that format, so don't change it.

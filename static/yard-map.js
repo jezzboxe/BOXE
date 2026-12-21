@@ -22,6 +22,18 @@ const TOOLS={
  other:{label:'Other area',unit:'area',color:'#B0BEC5'},
  tree:{label:'Tree',unit:'pin',color:'#9CCC65'}
 };
+/* Garden types to pick from. `type` is the estimate form's project type, which also sets the price. */
+const GARDENS={
+ meadow:{label:'Seeded meadow',sub:'Bare soil, then grown in',type:'conversion',img:'meadow.webp'},
+ pollinator:{label:'Pollinator garden',sub:'Tall, full, good for monarchs',type:'beds',img:'pollinator.webp'},
+ border:{label:'Flower border',sub:'Bee balm and other bright blooms',type:'beds',img:'border.webp'},
+ shade:{label:'Shade garden',sub:'Ferns and woodland plants',type:'beds',img:'shade.webp'},
+ rain:{label:'Rain garden',sub:'A low bed that soaks up runoff',type:'rain',img:'rain.svg'},
+ food:{label:'Food garden',sub:'Raised beds, fruit and berries',type:'foodforest',img:'food.webp'}
+};
+const CAN_PICK=['lawn','bed','wet','food','other'],FIRST={wet:'rain',food:'food',bed:'pollinator'};
+const gardenOrder=t=>Object.keys(GARDENS).sort((a,b)=>(b===FIRST[t])-(a===FIRST[t]));
+const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase():'');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=n=>Math.round(n).toLocaleString('en-US');
 const rad=d=>d*Math.PI/180;
@@ -36,6 +48,7 @@ function lengthFt(p){
   let t=0;for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],h=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;t+=2*R*Math.asin(Math.sqrt(h))}
   return t*FT;
 }
+const money=p=>'$'+n0(p.low)+' to $'+n0(p.high);
 const measure=s=>TOOLS[s.tool].unit==='area'?areaSqFt(s.pts):TOOLS[s.tool].unit==='line'?lengthFt(s.pts):0;
 function sizeText(s){
   const u=TOOLS[s.tool].unit,m=measure(s);
@@ -157,6 +170,20 @@ function open(opts){
 
   const dot=(cls,size)=>L.divIcon({className:'ym-dot '+cls,iconSize:[size,size],html:'<i></i>'});
   function save(){store.set({addrKey,shapes,placed,view:[map.getCenter().lat,map.getCenter().lng,map.getZoom()]})}
+  const price=opts.price||(()=>null);
+  /* One range for all the picked gardens. Same-priced areas are added up first, the way the form does it. */
+  function together(){
+    const by={};shapes.forEach(s=>{if(s.g)by[GARDENS[s.g].type]=(by[GARDENS[s.g].type]||0)+measure(s)});
+    const ps=Object.keys(by).map(k=>price(k,by[k])).filter(Boolean);
+    return ps.length?{low:ps.reduce((a,p)=>a+p.low,0),high:ps.reduce((a,p)=>a+p.high,0),part:ps.length<Object.keys(by).length}:null;
+  }
+  function cards(s){
+    return '<p class="ym-p ym-ask">What would you like here?</p><div class="ym-cards" role="group" aria-label="Garden types">'+gardenOrder(s.tool).map(k=>{
+      const g=GARDENS[k],p=price(g.type,measure(s));
+      return '<button type="button" class="ym-card" data-a="garden" data-g="'+k+'" aria-pressed="'+(s.g===k)+'"><img src="/images/plans/'+g.img+'" alt="" width="150" height="100"><b>'+esc(g.label)+'</b><small>'+esc(g.sub)+'</small><em>'+(p?money(p):'Packages from $2,400')+'</em></button>';
+    }).join('')+'</div>';
+  }
+  const FINE='A rough range, not a quote. Slopes, soil and access can add cost.';
   function redraw(){
     group.clearLayers();
     if(pin&&!placed)L.marker(pin,{icon:dot('house',34),keyboard:false,interactive:false}).addTo(group);
@@ -193,6 +220,11 @@ function open(opts){
       });
     }
   }
+  /* The panel grows after drawing, so keep the shape in the part of the map still showing. */
+  function show(list){
+    const pts=list.flatMap(x=>x.pts);if(!pts.length)return;
+    const b=L.latLngBounds(pts);if(!map.getBounds().pad(-.06).contains(b))map.fitBounds(b.pad(.25),{maxZoom:Math.min(21,map.getZoom()),animate:false});
+  }
   function tap(ll){
     if(!draw)return;
     const p=[ll.lat,ll.lng];
@@ -208,9 +240,9 @@ function open(opts){
       shapes.push({tool:draw.tool,pts:draw.pts});sel=shapes.length-1;
       msg=t.unit==='area'&&crosses(draw.pts)?'This outline crosses itself, so the size may be off. Drag the corners to fix it.':'';
     }
-    draw=null;save();redraw();paint();
+    draw=null;save();redraw();paint();show(sel>=0?[shapes[sel]]:shapes);
   }
-  function pick(i){sel=sel===i?-1:i;msg='';redraw();paint()}
+  function pick(i){sel=sel===i?-1:i;msg='';redraw();paint();show(sel>=0?[shapes[sel]]:shapes)}
   map.on('click',e=>{if(draw)tap(e.latlng);else if(sel>=0)pick(sel)});
   map.on('moveend',()=>{if(placed)save()});
 
@@ -234,6 +266,7 @@ function open(opts){
   const btn=(a,label,cls,attr)=>'<button type="button" class="ym-b '+(cls||'')+'" data-a="'+a+'" '+(attr||'')+'>'+label+'</button>';
   function paint(q){
     if(closed)return;
+    const wasCards=sheet.querySelector('.ym-cards'),slid=wasCards?wasCards.scrollLeft:0,down=sheet.scrollTop;
     const note=msg?'<p class="ym-msg" role="alert">'+esc(msg)+'</p>':'';
     let h;
     if(!placed){
@@ -252,15 +285,18 @@ function open(opts){
         '<div class="ym-row end">'+btn('cancel',t.unit==='pin'?'Back':'Cancel','ghost')+btn('undo','Undo','ghost',(t.unit==='pin'?pins:n)?'':'disabled')+btn('done','Done','',t.unit==='pin'||n>=need?'':'disabled')+'</div>';
     }else if(sel>=0&&shapes[sel]){
       const s=shapes[sel],t=TOOLS[s.tool];
-      h='<p class="ym-h">'+esc(t.label)+' <strong>'+esc(t.unit==='pin'?(s.remove?'Remove it':'Keep it'):sizeText(s))+'</strong></p><p class="ym-p">'+(t.unit==='pin'?'Drag the pin to move it.':'Drag any white dot to fix a corner.')+'</p>'+note+
-        '<div class="ym-row end">'+btn('del','Delete','ghost')+(t.unit==='pin'?btn('cut',s.remove?'Keep this tree':'Remove this tree','ghost'):'')+btn('ok','Looks good')+'</div>';
+      h='<p class="ym-h">'+esc(t.label)+' <strong>'+esc(t.unit==='pin'?(s.remove?'Remove it':'Keep it'):sizeText(s))+'</strong></p><p class="ym-p">'+(t.unit==='pin'?'Drag the pin to move it.':'Drag any white dot to fix a corner.')+'</p>'+note+(CAN_PICK.includes(s.tool)?cards(s)+(s.g?'<p class="ym-fine">'+FINE+'</p>':''):'')+
+        '<div class="ym-row end stick">'+btn('del','Delete','ghost')+(t.unit==='pin'?btn('cut',s.remove?'Keep this tree':'Remove this tree','ghost'):'')+btn('ok',CAN_PICK.includes(s.tool)&&!s.g?'Not sure yet':'Looks good')+'</div>';
     }else{
+      const sum=together();
       h='<p class="ym-h">'+(shapes.length?'2. Add another, or finish up':'2. What do you want to outline?')+'</p><div class="ym-tools">'+
         tools.map(k=>btn('tool','<i style="background:'+TOOLS[k].color+'"></i>'+esc(TOOLS[k].label),'chip','data-t="'+k+'"')).join('')+'</div>'+note+
-        (shapes.length?'<div class="ym-list two">'+shapes.map((s,i)=>btn('pick','<span>'+esc(TOOLS[s.tool].label)+'</span><span>'+esc(sizeText(s))+'</span>','line','data-i="'+i+'"')).join('')+'</div>':'')+
+        (shapes.length?'<div class="ym-list two">'+shapes.map((s,i)=>btn('pick','<span>'+esc(nameOf(s))+'</span><span>'+esc(sizeText(s))+'</span>','line','data-i="'+i+'"')).join('')+'</div>':'')+
+        (sum?'<p class="ym-sum">Gardens so far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'Food gardens are priced as a package, so they aren\u2019t in this total. ':'')+FINE+'</p>':'')+
         '<div class="ym-row end stick">'+btn(shapes.length?'clear':'back',shapes.length?(confirmClear?'Tap again to erase it all':'Start over'):'Different address','ghost')+btn('save','Use this drawing','',shapes.length?'':'disabled')+'</div>';
     }
     sheet.innerHTML=h;
+    const nowCards=sheet.querySelector('.ym-cards');if(nowCards&&wasCards){nowCards.scrollLeft=slid;sheet.scrollTop=down}
     dlg.classList.toggle('drawing',!!draw);
     map.invalidateSize({pan:false});
   }
@@ -280,8 +316,9 @@ function open(opts){
     else if(a==='cancel'){draw=null;msg='';redraw();paint()}
     else if(a==='done')finish();
     else if(a==='pick'){sel=+b.dataset.i;const s=shapes[sel];if(TOOLS[s.tool].unit==='pin')map.panTo(s.pts[0]);else map.fitBounds(L.latLngBounds(s.pts).pad(.4),{maxZoom:21});redraw();paint()}
-    else if(a==='ok'){sel=-1;msg='';redraw();paint()}
+    else if(a==='ok'){sel=-1;msg='';redraw();paint();show(shapes)}
     else if(a==='del'){shapes.splice(sel,1);sel=-1;msg='';save();redraw();paint()}
+    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}
     else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));close();opts.onSave(out)}
@@ -294,7 +331,7 @@ function open(opts){
   const old=store.get(),mine=old&&old.addrKey===addrKey&&old.shapes.length?old:null;
   const back=opts.start&&opts.start.length?{shapes:opts.start,view:mine&&mine.view}:mine;
   if(back){
-    shapes=JSON.parse(JSON.stringify(back.shapes)).filter(s=>TOOLS[s.tool]);placed=true;
+    shapes=JSON.parse(JSON.stringify(back.shapes)).filter(s=>TOOLS[s.tool]).map(s=>{if(s.g&&!GARDENS[s.g])delete s.g;return s});placed=true;
     if(back.view)map.setView([back.view[0],back.view[1]],back.view[2]);else map.fitBounds(L.latLngBounds(shapes.flatMap(s=>s.pts)).pad(.4),{maxZoom:20});
   }
   redraw();paint();
@@ -310,7 +347,7 @@ async function picture(shapes,address){
   /* Ask for no finer than the photos really are, then enlarge. */
   const k=Math.min(1,res/.075),src=URL.createObjectURL(await photo(b,Math.round(W*k),Math.round(H*k)));
   const im=await new Promise((ok,no)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=no;i.src=src});
-  const rows=shapes.map((s,i)=>(i+1)+'  '+TOOLS[s.tool].label+': '+sizeText(s)),cols=2,lh=34,foot=70+Math.ceil(rows.length/cols)*lh;
+  const rows=shapes.map((s,i)=>(i+1)+'  '+nameOf(s)+': '+sizeText(s)),cols=2,lh=34,foot=70+Math.ceil(rows.length/cols)*lh;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H+foot;const g=cv.getContext('2d');
   g.fillStyle='#FBF8F0';g.fillRect(0,0,W,H+foot);g.drawImage(im,0,0,W,H);URL.revokeObjectURL(src);
   const px=p=>{const m=merc(p[0],p[1]);return [(m[0]-b[0])/res,(b[3]-m[1])/res]};
@@ -336,11 +373,8 @@ async function picture(shapes,address){
   for(const q of [.85,.7,.5]){const o=await new Promise(z=>cv.toBlob(z,'image/jpeg',q));if(o&&o.size<1300000)return o}
   throw new Error('photo');
 }
-function totals(shapes){
-  const t={};shapes.forEach(s=>{t[s.tool]=(t[s.tool]||0)+(TOOLS[s.tool].unit==='pin'?1:measure(s))});return t;
-}
 /* Short text for the request email, and the corner points for the site plan tools. */
-function describe(shapes){return shapes.map((s,i)=>(i+1)+' '+TOOLS[s.tool].label+' ('+sizeText(s)+')').join('; ')}
-function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
-window.BoxeYard={open,picture,totals,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup}};
+function describe(shapes){return shapes.map((s,i)=>(i+1)+' '+nameOf(s)+' ('+sizeText(s)+')').join('; ')}
+function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
+window.BoxeYard={open,picture,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup}};
 })();

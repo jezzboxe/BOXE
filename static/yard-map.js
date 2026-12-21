@@ -133,7 +133,7 @@ function open(opts){
   dlg.className='ym';dlg.setAttribute('aria-label','Draw my yard');
   dlg.innerHTML='<div class="ym-top"><b>Draw my yard</b><button type="button" class="ym-x" data-a="close" aria-label="Close the map">&times;</button></div>'+
     '<div class="ym-map" id="ymMap"></div><div class="ym-sheet" id="ymSheet"></div>';
-  document.body.appendChild(dlg);dlg.showModal();
+  document.body.appendChild(dlg);dlg.showModal();document.documentElement.style.overflow='hidden';
   const sheet=dlg.querySelector('#ymSheet');
 
   const map=L.map(dlg.querySelector('#ymMap'),{center:HOME,zoom:15,minZoom:8,maxZoom:22,zoomControl:false,doubleClickZoom:false,maxBounds:[[37.6,-88.3],[41.9,-84.6]]});
@@ -287,7 +287,7 @@ function open(opts){
     else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));close();opts.onSave(out)}
   });
   /* The map is torn down a moment later, so a zoom that is still moving can finish. */
-  function close(){closed=true;dlg.close();dlg.remove();setTimeout(()=>map.remove(),600)}
+  function close(){closed=true;document.documentElement.style.overflow='';dlg.close();dlg.remove();setTimeout(()=>map.remove(),600)}
   dlg.addEventListener('cancel',e=>{e.preventDefault();if(draw){draw=null;redraw();paint()}else close()});
 
   /* Pick up where they left off, if it's the same address. */
@@ -330,7 +330,7 @@ async function picture(shapes,address){
   /* scale bar in true ground feet */
   const lat=shapes[0].pts[0][0],ftPx=res*Math.cos(rad(lat))*FT,bar=[10,20,50,100,200,500,1000].filter(f=>f/ftPx<W*.3).pop()||10,bw=bar/ftPx;
   g.fillStyle='rgba(31,36,28,.8)';g.fillRect(20,H-62,bw+40,44);g.fillStyle='#FFFFFF';g.fillRect(40,H-30,bw,4);g.fillText(bar+' ft',40+bw/2,H-46);
-  g.fillText('N',W-40,30);g.beginPath();g.moveTo(W-40,46);g.lineTo(W-52,78);g.lineTo(W-28,78);g.fill();
+  g.fillStyle='rgba(31,36,28,.8)';g.fillRect(W-68,12,56,76);g.fillStyle='#FFFFFF';g.fillText('N',W-40,32);g.beginPath();g.moveTo(W-40,46);g.lineTo(W-52,78);g.lineTo(W-28,78);g.fill();
   g.textAlign='left';g.fillStyle='#1F241C';g.font='700 28px "Archivo Narrow",Arial,sans-serif';g.fillText('Drawn by the customer: '+address,24,H+30);
   g.font='24px "Archivo Narrow",Arial,sans-serif';rows.forEach((t,i)=>g.fillText(t,24+(i%cols)*W/cols,H+68+Math.floor(i/cols)*lh));
   for(const q of [.85,.7,.5]){const o=await new Promise(z=>cv.toBlob(z,'image/jpeg',q));if(o&&o.size<1300000)return o}

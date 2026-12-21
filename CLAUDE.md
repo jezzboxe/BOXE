@@ -10,6 +10,7 @@ The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See RE
 
 ## Pending
 - Netlify build credits ran out for December 2026. Unpublished changes wait on the `january-update` branch: commit there with `[skip netlify]` in every message, and merge into `site-rebuild` in January to publish them as one deploy.
+- Phone testing: the `phone-test` branch is a built copy of `january-update` for GitHub Pages, with relative links, noindex, and `/api/` calls faked so no bid is ever sent. It is not merged anywhere. Delete the branch and turn Pages off once the January update is live.
 
 ## How the site works
 - Pages: `pages/*.html` (settings block + `<main>`), shared header/footer in `partials/`, menus in `site.json`.

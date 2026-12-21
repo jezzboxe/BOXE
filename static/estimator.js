@@ -45,7 +45,7 @@ const SRC=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new 
   try{const old=JSON.parse(sessionStorage.getItem('boxe_src')||'null');if(old&&(old.src||old.referrer)&&!v.src&&!v.referrer)return old;sessionStorage.setItem('boxe_src',JSON.stringify(v))}catch(e){}
   return v})();
 let s=blank();
-function blank(){return {types:[],picks:[],open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
+function blank(){return {types:[],picks:[],open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,yard:null,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
 function d(k){if(!s.det[k])s.det[k]={size:'',surfaces:[]};return s.det[k]}
 
 function radios(path,name,opts,cur,stack){
@@ -239,8 +239,55 @@ function jobFields(k){
   }
   return h+'</div>';
 }
+/* Draw my yard: an optional map (yard-map.js, loaded on the first tap). Drawn sizes fill in the matching questions. */
+const YARD_TOOL={conversion:'lawn',beds:'bed',rain:'wet',stone:'stone',deck:'deck',foodforest:'food',invasive:'brush',fence:'fence',trail:'trail'};
+let yardErr='',yardBusy=false;
+const yardTools=()=>{const t=s.types.map(k=>YARD_TOOL[k]).filter(Boolean);return [...new Set([...t,...(t.length?[]:['lawn','bed']),'other','tree'])]};
+const yardFits=()=>s.types.some(k=>YARD_TOOL[k]);
+function yardBox(){
+  if(!yardFits())return '';
+  const y=s.yard;
+  return '<div class="job yardbox"><h4>'+(y?'Your yard drawing':'Draw it on a photo of your yard')+' <span class="opt">(optional)</span></h4>'+
+    (y?(y.url?'<img src="'+y.url+'" alt="Your drawing on an aerial photo">':'<p class="help">'+esc(y.text)+'</p>')+'<p class="help">'+(y.address===s.prop.address?'The sizes are filled in below. You can still change them.':'You changed the address after drawing this. If it\u2019s the wrong place, remove it and draw again.')+'</p>'
+      :'<p class="help">Find your home on an aerial photo and outline the areas. We\u2019ll work out the sizes for you.</p>')+
+    '<button type="button" class="btn sm'+(y?' ghost':'')+'" id="yardOpen"'+(yardBusy?' disabled':'')+'>'+(yardBusy?'One moment\u2026':y?'Change the drawing':'Draw my yard')+'</button>'+
+    (y?' <button type="button" class="btn sm ghost" id="yardDrop">Remove it</button>':'')+
+    (yardErr?'<p class="help" role="alert">'+esc(yardErr)+'</p>':'')+'</div>';
+}
+let yardLoad=null;
+function loadYardMap(){
+  const js=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
+  const css=u=>new Promise((ok,no)=>{const e=document.createElement('link');e.rel='stylesheet';e.href=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
+  if(!yardLoad)yardLoad=Promise.all([css('/vendor/leaflet.css'),css('/yard-map.css'),js('/vendor/leaflet.js')]).then(()=>js('/yard-map.js')).catch(e=>{yardLoad=null;throw e});
+  return yardLoad;
+}
+async function openYard(){
+  yardErr='';yardBusy=true;render();
+  try{await loadYardMap()}catch(e){yardBusy=false;yardErr='The map didn\u2019t load. Try again, or type a size below.';render();return}
+  yardBusy=false;render();tk('yard-map-open');
+  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),start:s.yard&&s.yard.shapes,onSave:useYard});
+}
+/* Take sizes that came from a drawing back out. A size the customer typed over stays. */
+function clearYardSizes(){Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}})}
+function dropYard(){if(s.yard){URL.revokeObjectURL(s.yard.url);s.photos=s.photos.filter(p=>!p.yard)}s.yard=null}
+async function useYard(shapes){
+  const Y=window.BoxeYard;yardErr='';yardBusy=true;render();
+  let blob=null;try{blob=await Y.picture(shapes,s.prop.address.trim()+', '+s.prop.city.trim())}catch(e){}
+  yardBusy=false;dropYard();clearYardSizes();
+  const tot=Y.totals(shapes);
+  s.types.forEach(k=>{
+    const v=tot[YARD_TOOL[k]];if(!v||!T[k].unit)return;
+    const x=d(k);x.size=String(T[k].unit==='acres'?Math.max(.01,Math.round(v/435.6)/100):Math.max(1,Math.round(v)));x.preset=false;x.mapped=true;
+  });
+  const file=blob&&new File([blob],'yard-drawing.jpg',{type:'image/jpeg'}),url=blob?URL.createObjectURL(blob):'';
+  s.yard={shapes,address:s.prop.address,text:Y.describe(shapes),data:Y.data(shapes),url};
+  if(file)s.photos.unshift({name:file.name,size:file.size,type:file.type,caption:'Yard drawing by the customer',file,url,yard:true});
+  tk('yard-map-saved');render();
+  const b=document.querySelector('.yardbox');if(b)b.scrollIntoView({block:'start'});
+}
 function stepDetails(){
   let h='<h3>Tell us more</h3><p class="help">Answer what you can. "Not sure" is fine.</p>';
+  h+=yardBox();
   h+=s.types.map(jobFields).join('');
   h+='<div class="job"><h4>Anything else</h4>';
   h+='<div class="fld"><label for="desc">What do you have in mind?</label><textarea id="desc" data-p="desc" placeholder="For example: we want the front yard to be all natives, with a path to the porch. Keep the backyard lawn for the dog.">'+esc(s.desc)+'</textarea></div>';
@@ -252,7 +299,7 @@ function stepPhotos(){
   let h='<h3>Add photos</h3><p class="help">Photos let us price most jobs without a first visit. Take a few wide shots of the whole area, then closer shots of problem spots and the way in for equipment.</p>';
   h+='<div class="drop" id="drop"><label class="btn sm pick" for="photoIn">Choose photos</label><input id="photoIn" type="file" accept="image/*" multiple hidden><div>or drag them here. Up to 10.</div></div>';
   h+='<div class="phs">'+s.photos.map((p,i)=>'<div class="pv"><img src="'+p.url+'" alt="'+esc(p.caption||p.name)+'"><input id="cap_'+i+'" data-cap="'+i+'" value="'+esc(p.caption)+'" placeholder="What is this?" aria-label="Caption for photo '+(i+1)+'"><button type="button" data-rm="'+i+'">Remove</button></div>').join('')+'</div>'+(sending?'<p class="help" role="status">Uploading selected photos securely to the project folder, then sending your request. Leave this page open.</p>':'');
-  if(!s.photos.length)h+='<p class="help" style="margin-top:10px">No photos yet. You can skip this, but we may need to visit before we can price the job.</p>';
+  if(!s.photos.some(p=>!p.yard))h+='<p class="help" style="margin-top:10px">No photos yet. You can skip this, but we may need to visit before we can price the job.</p>';
   return h;
 }
 function stepContact(){
@@ -359,12 +406,12 @@ function payload(){
   return {
     submitted_at:new Date().toISOString(),source:'BOXE Gardens website',
     projects:s.types.map(k=>{const x=d(k),out={type:k,label:T[k].label,estimator_type:T[k].est};
-      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';
+      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';
       if(x.surfaces.length)ans[k==='pressure'?'surfaces':'picked']=x.surfaces.slice();
       if(T[k].unit)out.size=num(x.size)>0?{value:num(x.size),unit:T[k].unit}:null;
       out.answers=ans;const b=bp.find(r=>r.type===k);out.ballpark=b&&b.low?{low:b.low,high:b.high,note:b.note}:null;return out}),
     property:{address:s.prop.address.trim(),city:s.prop.city.trim(),zip:s.prop.zip.trim(),property_type:s.prop.kind||null,is_owner:s.prop.owner||null,truck_access:s.access||null,gate_width:s.gate.trim()||null},
-    picked:s.picks.map(id=>OPT[id][1]),description:s.desc.trim(),timing:s.timing||null,budget:s.budget||null,cost_share_interest:!!s.costshare,
+    picked:s.picks.map(id=>OPT[id][1]),description:s.desc.trim(),yard:s.yard?{text:s.yard.text,data:s.yard.data}:null,timing:s.timing||null,budget:s.budget||null,cost_share_interest:!!s.costshare,
     photos:s.photos.map((p,i)=>({field:'photo'+(i+1),filename:p.name,caption:p.caption,bytes:p.size,type:p.type})),
     contact:{name:s.contact.name.trim(),email:s.contact.email.trim(),phone:s.contact.phone.trim(),preferred:s.contact.pref||null,heard_from:s.contact.heard.trim()||null},
     traffic:SRC
@@ -438,6 +485,8 @@ function summaryText(p){
     out.push('Ballpark: '+(x.ballpark?'$'+x.ballpark.low.toLocaleString()+' to $'+x.ballpark.high.toLocaleString():'none'),'');
   });
   if(p.description)out.push('Description: '+p.description,'');
+  /* Drawing corners are [latitude, longitude], for the site plan tools. */
+  if(p.yard)out.push('Yard drawing: '+p.yard.text,'Yard drawing points: '+p.yard.data,'');
   out.push('Timing: '+(p.timing||'not given'),'Budget: '+(p.budget||'not given'),'Cost-share interest: '+(p.cost_share_interest?'yes':'no'),'Heard about us: '+(c.heard_from||'not given'));
   out.push('Photos: '+p.photos.length);
   const tr=p.traffic||{};out.push('Came from: '+([tr.src,tr.campaign,tr.medium].filter(Boolean).join(' / ')||'no tag')+(tr.referrer?' (linked from '+tr.referrer+')':'')+', started on '+(tr.page||'?'));
@@ -500,7 +549,7 @@ form.addEventListener('input',ev=>{
   if(el.dataset.bool){s[el.dataset.bool]=el.checked;return}
   if(el.dataset.cap!==undefined){s.photos[+el.dataset.cap].caption=el.value;return}
   if(el.id==='photoIn')return;
-  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=false}
+  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=d(el.dataset.p.split('.')[1]).mapped=false}
 });
 form.addEventListener('change',ev=>{if(ev.target.id==='photoIn'){addPhotos(ev.target.files);ev.target.value=''}});
 form.addEventListener('submit',async ev=>{
@@ -512,16 +561,18 @@ form.addEventListener('submit',async ev=>{
   $('#err').textContent='';
   if(step<4){step++;tk('estimate-step-'+(step+1)+'-'+STEPS[step].toLowerCase());render();$('#prog').scrollIntoView({block:'start'});return}
   lastPayload=payload();sending=true;render();
-  try{await send(lastPayload);sending=false;sent=true;tk('estimate-sent');render();$('#prog').scrollIntoView({block:'start'})}
+  try{await send(lastPayload);sending=false;sent=true;if(window.BoxeYard)window.BoxeYard.clear();tk('estimate-sent');render();$('#prog').scrollIntoView({block:'start'})}
   catch(err){sending=false;const b=$('#err');b.textContent=(err&&err.message?err.message:'Your request didn\'t go through. Please try again.')+' You can also call us at 812-955-0627.';b.hidden=false;render()}
 });
 form.addEventListener('click',ev=>{
   const t=ev.target;
   if(t.id==='back'){step--;render();return}
+  if(t.id==='yardOpen'){openYard();return}
+  if(t.id==='yardDrop'){clearYardSizes();dropYard();if(window.BoxeYard)window.BoxeYard.clear();render();return}
   if(t.closest&&t.closest('[data-cat]')){const k=t.closest('[data-cat]').dataset.cat;if(s.open.includes(k))s.open=s.open.filter(x=>x!==k);else{s.open.push(k);tk('estimate-cat-'+k)}render();const nb=document.querySelector('[data-cat="'+k+'"]');if(nb)nb.focus();return}
-  if(t.id==='restart'){s.photos.forEach(p=>URL.revokeObjectURL(p.url));s=blank();step=0;sent=false;render();return}
-  if(t.closest&&t.closest('[data-fill]')){const b=t.closest('[data-fill]'),k=b.dataset.fill;d(k).size=b.dataset.val;d(k).preset=true;render();return}
-  if(t.dataset.rm!==undefined){const p=s.photos.splice(+t.dataset.rm,1)[0];if(p)URL.revokeObjectURL(p.url);render()}
+  if(t.id==='restart'){s.photos.forEach(p=>URL.revokeObjectURL(p.url));if(window.BoxeYard)window.BoxeYard.clear();s=blank();step=0;sent=false;render();return}
+  if(t.closest&&t.closest('[data-fill]')){const b=t.closest('[data-fill]'),k=b.dataset.fill;d(k).size=b.dataset.val;d(k).preset=true;d(k).mapped=false;render();return}
+  if(t.dataset.rm!==undefined){const p=s.photos.splice(+t.dataset.rm,1)[0];if(p&&p.yard&&s.yard)s.yard.url='';if(p)URL.revokeObjectURL(p.url);render()}
 });
 function addPhotos(files){
   let skipped=0;

@@ -14,6 +14,7 @@ The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See RE
 ## How the site works
 - Pages: `pages/*.html` (settings block + `<main>`), shared header/footer in `partials/`, menus in `site.json`.
 - Estimate form: `static/estimator.js`. It posts to `/api/uploadPhoto` and `/api/sendEmail` (Netlify functions), which call the Google Apps Script in `apps-script/Code.gs`. That script files each request in the Drive folder "BOXE website project photos" as a subfolder with `request.json`; Xander's estimate pipeline reads that format, so don't change it.
+- Draw my yard: `static/yard-map.js` and `yard-map.css`, opened from the form's Details step and loaded only on the first tap (Leaflet is self-hosted in `static/vendor/`). It uses the state's free aerial photos and address points, no keys. The photo server returns a solid black picture about one time in four, so the script checks and asks again. The drawing goes to Drive as `yard-drawing.jpg`; areas and corner points ([lat, lng]) go in the request text as `Yard drawing:` and `Yard drawing points:`. Still to come: garden type photo cards with a live price range, then a yard plan download and property lines.
 - Blog: `/blog` is built by a Netlify function from Marblism's Penny feed.
 - Coop drawings: `static/images/coops/*.svg`, from the coop mockup canvas.
 

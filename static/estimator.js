@@ -55,8 +55,12 @@ const sum=a=>a.reduce((t,v)=>t+v,0);
 const stepCost=(steps,area,i)=>{let t=0,from=0;steps.forEach(([to,...rate])=>{t+=Math.max(0,Math.min(area,to)-from)*rate[i];from=to});return t};
 /* A 3 ft wood chip path with a gentle curve, once across the bed. */
 const pathFeet=area=>area>BED.full?Math.round(1.25*Math.sqrt(area)):0;
+/* Food forests are sold as packages. A drawn area picks the closest one; bigger than a city lot gets priced by hand. */
+const FOOD={patio:[2400,3400,'Patio Guild: a fruit tree guild and a raised bed'],grove:[7000,9500,'Backyard Grove: 2 guilds, 2 raised beds and a berry hedge'],fulllot:[15000,19000,'Full Lot Forest, front and back']};
+const foodPkg=sq=>sq<=450?'patio':sq<=1300?'grove':sq<=4000?'fulllot':sq>=10890?'homestead':'unsure';
 /* areas: a list of sq ft, one per bed. pathFt: total feet of path. field: sq ft of a meadow that is open field. */
 function ratePrice(k,areas,pathFt,field){
+  if(k==='foodforest'){const f=FOOD[foodPkg(sum(areas))];return f?{low:f[0],high:f[1]}:null}
   const cost=k==='beds'?i=>sum(areas.map(a=>stepCost(BED.steps,a,i)))+(pathFt||0)*BED.path[i]:k==='conversion'?i=>meadowCost(Math.max(0,sum(areas)-(field||0)),field||0,i):RATE[k]?i=>sum(areas)*RATE[k][i]:null;
   return cost?{low:r50(Math.max(MIN_INSTALL,cost(0))),high:r50(Math.max(MIN_INSTALL,cost(1)))}:null;
 }
@@ -300,7 +304,7 @@ async function openYard(){
   window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),price:ratePrice,bigBed:BED.full,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,onSave:useYard});
 }
 /* Take sizes that came from a drawing back out. A size the customer typed over stays. */
-function clearYardSizes(){Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}if(x.pathFt)x.path='';if(x.field&&x.now==='field')x.now='';delete x.areas;delete x.pathFt;delete x.field})}
+function clearYardSizes(){const ff=s.det.foodforest;if(ff&&ff.pkgAuto){if(ff.pkg===ff.pkgAuto)ff.pkg='';delete ff.pkgAuto}Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}if(x.pathFt)x.path='';if(x.field&&x.now==='field')x.now='';delete x.areas;delete x.pathFt;delete x.field})}
 /* Picking a garden can change what the project is: a pollinator garden drawn on the lawn is a planting bed. */
 const GARDEN_PICK={conversion:'lawn',beds:'beds',rain:'raingarden',foodforest:'foodforest'};
 function dropYard(){if(s.yard){
@@ -324,6 +328,7 @@ async function useYard(shapes){
     if(k==='conversion'&&paths.field){x.field=paths.field;if(paths.field>=v-1)x.now='field'}
     if(k==='beds'){x.areas=areas[k];if(paths.ft){x.path='yes';x.pathFt=paths.ft}}
   });
+  if(tot.foodforest){const x=d('foodforest');if(!x.pkg){x.pkg=foodPkg(tot.foodforest);x.pkgAuto=x.pkg}}
   const file=blob&&new File([blob],'yard-drawing.jpg',{type:'image/jpeg'}),url=blob?URL.createObjectURL(blob):'';
   s.yard={shapes,styles,added,removed,address:s.prop.address,text:Y.describe(shapes),data:Y.data(shapes),url};
   if(file)s.photos.unshift({name:file.name,size:file.size,type:file.type,caption:'Yard drawing by the customer',file,url,yard:true});
@@ -424,8 +429,8 @@ function ballpark(){
       if(x.model==='retrofit'){add(150,250);note='predator audit and retrofit of your existing coop. Bigger fixes are priced on site.'}
       else{add(C[0],C[0]*1.2);note=C[1]+', installed and ready for birds. Siting work like grading, clearing, a long haul or screening can cost extra; we pick the spot on your lot first.'}
     }
-    else if(k==='foodforest'&&x.pkg&&['patio','grove','fulllot'].includes(x.pkg)){
-      const F={patio:[2400,3400,'Patio Guild: a fruit tree guild and a raised bed'],grove:[7000,9500,'Backyard Grove: 2 guilds, 2 raised beds and a berry hedge'],fulllot:[15000,19000,'Full Lot Forest, front and back']}[x.pkg];
+    else if(k==='foodforest'&&x.pkg&&FOOD[x.pkg]){
+      const F=FOOD[x.pkg];
       add(F[0],F[1]);note=F[2]+'. A general range: slopes, poor soil, tree removal, deer fencing or hard access can cost extra.';
     }
     else if(k==='repair'&&pick.length){
@@ -445,8 +450,9 @@ function ballpark(){
     }
     const fallback=k==='homestead'?'Homestead projects vary too much to range from a form. We will call you to talk it through, usually within two business days.'
       :k==='other'?'We will send a range after reading your description, usually within two business days.'
-      :'Answer the questions above and we can show a range. Otherwise we will price it after reviewing your photos.';
-    return {type:k,label:t.label,low:lo?r50(lo):null,high:hi?r50(hi):null,note:lo?note:fallback};
+      :k==='foodforest'?'Packages start around $2,400. We will suggest a size and a price after we look over your yard.'
+      :'We will price this one after we look over your answers and photos.';
+    return {type:k,label:t.label,low:lo?r50(lo):null,high:hi?r50(hi):null,note:lo?note.replace(/([^.])$/,'$1.'):fallback};
   });
 }
 function payload(){
@@ -454,7 +460,7 @@ function payload(){
   return {
     submitted_at:new Date().toISOString(),source:'BOXE Gardens website',
     projects:s.types.map(k=>{const x=d(k),out={type:k,label:T[k].label,estimator_type:T[k].est};
-      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&f!=='areas'&&f!=='field'&&f!=='pathFt'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';if(s.yard&&s.yard.styles[k])ans.garden_picked=s.yard.styles[k].join(', ');
+      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&f!=='areas'&&f!=='field'&&f!=='pkgAuto'&&f!=='pathFt'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';if(s.yard&&s.yard.styles[k])ans.garden_picked=s.yard.styles[k].join(', ');
       if(k==='beds'&&num(x.size)>0){const b=bedPlan(x);if(b.big)ans.wood_chips='about '+fmt(b.chips)+' sq ft of walking space';if(b.pathFt)ans.path='yes, about '+b.pathFt+' ft of wood chips, 3 ft wide'}
       if(k==='conversion'&&num(x.size)>0&&fieldSq(x))ans.open_field=fmt(Math.round(Math.min(num(x.size),fieldSq(x))))+' sq ft';
       if(x.surfaces.length)ans[k==='pressure'?'surfaces':'picked']=x.surfaces.slice();
@@ -468,9 +474,9 @@ function payload(){
   };
 }
 function bpHTML(bp){
-  const priced=bp.filter(r=>r.low);
+  const priced=bp.filter(r=>r.low),left=bp.filter(r=>!r.low).map(r=>r.label.toLowerCase());
   let h='<div class="bp"><div class="h">Ballpark from what you told us</div><table><tbody>'+bp.map(r=>'<tr><td>'+esc(r.label)+'<small>'+esc(r.note)+'</small></td><td class="n">'+(r.low?(r.low===r.high?'About '+money(r.low):money(r.low)+' to '+money(r.high)):'')+'</td></tr>').join('');
-  if(priced.length>1){const lo=priced.reduce((a,r)=>a+r.low,0),hi=priced.reduce((a,r)=>a+r.high,0);h+='<tr class="t"><td>Together</td><td class="n">'+money(lo)+' to '+money(hi)+'</td></tr>'}
+  if(priced.length>1){const lo=priced.reduce((a,r)=>a+r.low,0),hi=priced.reduce((a,r)=>a+r.high,0);h+='<tr class="t"><td>Together'+(left.length?'<small>Not counting: '+esc(left.join(', '))+'</small>':'')+'</td><td class="n">'+money(lo)+' to '+money(hi)+'</td></tr>'}
   return h+'</tbody></table></div><p class="tip">This is a range, not a quote. Your written estimate comes after we review your photos, and sometimes a short site visit.</p>';
 }
 
@@ -487,7 +493,7 @@ function render(){
 }
 function renderDone(){
   const p=lastPayload,bp=ballpark();
-  let h='<h3>Thanks, '+esc(p.contact.name.split(' ')[0]||'we got it')+'. We have your request.</h3><p class="help">We will reach you at '+esc(p.contact.email||p.contact.phone)+'.</p>';
+  let h='<h3>Thanks'+(/^owner\s*-/i.test(p.contact.name)?'':', '+esc(p.contact.name.split(' ')[0]||'we got it'))+'. We have your request.</h3><p class="help">We will reach you at '+esc(p.contact.email||p.contact.phone)+'.</p>';
   if(SHOW_BALLPARK)h+=bpHTML(bp);
   h+='<h4 style="font-family:var(--serif);font-size:19px;margin:18px 0 6px">What happens next</h4><ol class="next"><li>We review your request, usually within two business days.</li><li>If we need a closer look, we set up a short site visit.</li><li>You get a written estimate with a link to accept it.</li></ol>';
   if(p.photos.length)h+='<p class="demo">Your photos were added to your project request. We store them privately in our Google Drive project folder.</p>';

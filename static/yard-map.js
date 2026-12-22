@@ -193,7 +193,7 @@ function open(opts){
   function cards(s){
     return '<p class="ym-p ym-ask">What would you like here?</p><div class="ym-cards" role="group" aria-label="Garden types">'+gardenOrder(s.tool).map(k=>{
       const g=GARDENS[k],p=price(g.type,[measure(s)],g.type==='beds'&&s.path&&measure(s)>opts.bigBed?opts.pathFeet(measure(s)):0,k==='meadow'&&s.field&&measure(s)>opts.bigField?measure(s):0);
-      return '<button type="button" class="ym-card" data-a="garden" data-g="'+k+'" aria-pressed="'+(s.g===k)+'"><img src="/images/plans/'+g.img+'" alt="" width="150" height="100"><b>'+esc(g.label)+'</b><small>'+esc(g.sub)+'</small><em>'+(p?money(p):'Packages from $2,400')+'</em></button>';
+      return '<button type="button" class="ym-card" data-a="garden" data-g="'+k+'" aria-pressed="'+(s.g===k)+'"><img src="/images/plans/'+g.img+'" alt="" width="150" height="100"><b>'+esc(g.label)+'</b><small>'+esc(g.sub)+'</small><em>'+(p?money(p):'We\u2019ll price it with you')+'</em></button>';
     }).join('')+'</div>';
   }
   const FINE='A rough range, not a quote. Slopes, soil and access can add cost.';
@@ -305,7 +305,7 @@ function open(opts){
       h='<p class="ym-h">'+(shapes.length?'2. Add another, or finish up':'2. What do you want to outline?')+'</p><div class="ym-tools">'+
         tools.map(k=>btn('tool','<i style="background:'+TOOLS[k].color+'"></i>'+esc(TOOLS[k].label),'chip','data-t="'+k+'"')).join('')+'</div>'+note+
         (shapes.length?'<div class="ym-list two">'+shapes.map((s,i)=>btn('pick','<span>'+esc(nameOf(s))+'</span><span>'+esc(sizeText(s))+'</span>','line','data-i="'+i+'"')).join('')+'</div>':'')+
-        (sum?'<p class="ym-sum">Gardens so far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'Food gardens are priced as a package, so they aren\u2019t in this total. ':'')+FINE+'</p>':'')+
+        (sum?'<p class="ym-sum">Gardens so far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'We price large food gardens after a visit, so that one isn\u2019t in this total. ':'')+FINE+'</p>':'')+
         '<div class="ym-row end stick">'+btn(shapes.length?'clear':'back',shapes.length?(confirmClear?'Tap again to erase it all':'Start over'):'Different address','ghost')+btn('save','Use this drawing','',shapes.length?'':'disabled')+'</div>';
     }
     sheet.innerHTML=h;

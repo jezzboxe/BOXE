@@ -1,0 +1,103 @@
+/* Ground shape for Draw my yard: hills, slopes and trail climbs from the state's bare-ground lidar.
+   Free public service, no key: Indiana Geographic Information Office, 2016-2020 DEM, values in feet. */
+(function(){
+'use strict';
+const DEM='https://di-ingov.img.arcgis.com/arcgis/rest/services/DynamicWebMercator/Indiana_2016_2020_DEM/ImageServer/exportImage?';
+const R=6378137,FT=3.28084,rad=d=>d*Math.PI/180,deg=r=>r*180/Math.PI;
+const merc=(lat,lng)=>[rad(lng)*R,Math.log(Math.tan(Math.PI/4+rad(lat)/2))*R];
+const unmerc=(x,y)=>[deg(2*Math.atan(Math.exp(y/R))-Math.PI/2),deg(x/R)];
+const recent=[];
+
+/* A square-celled grid of ground heights over some points. pad is in feet. max is cells on the long side. */
+async function grid(pts,pad,max){
+  const m=pts.map(p=>merc(p[0],p[1])),k=1/Math.cos(rad(pts[0][0])),q=(pad||60)/FT*k;
+  const b=[Math.min(...m.map(p=>p[0]))-q,Math.min(...m.map(p=>p[1]))-q,Math.max(...m.map(p=>p[0]))+q,Math.max(...m.map(p=>p[1]))+q];
+  const had=recent.find(g=>g.max>=(max||160)&&g.b[0]<=b[0]&&g.b[1]<=b[1]&&g.b[2]>=b[2]&&g.b[3]>=b[3]&&(g.b[2]-g.b[0])<(b[2]-b[0])*1.6);if(had)return had;
+  /* No finer than about 3 ft a cell: smaller only adds noise. */
+  const cell=Math.max(Math.max(b[2]-b[0],b[3]-b[1])/(max||160),1*k),w=Math.max(4,Math.round((b[2]-b[0])/cell)),h=Math.max(4,Math.round((b[3]-b[1])/cell));
+  const u=DEM+new URLSearchParams({bbox:b.join(','),bboxSR:'3857',imageSR:'3857',size:w+','+h,format:'bsq',pixelType:'F32',interpolation:'RSP_BilinearInterpolation',f:'image'});
+  let best=null,gaps=1;
+  /* Like the photos, this service sometimes sends back holes. Ask again, and keep the fullest answer. */
+  for(let i=0;i<4&&gaps>.01;i++){
+    if(i)await new Promise(z=>setTimeout(z,250*i));
+    try{
+      const r=await fetch(i?u+'&_='+i:u,{signal:AbortSignal.timeout?AbortSignal.timeout(9000):undefined});if(!r.ok)continue;
+      const a=await r.arrayBuffer();if(a.byteLength<w*h*4)continue;
+      const f=new Float32Array(a.slice(0,w*h*4));let n=0;for(let j=0;j<f.length;j++)if(!(f[j]>250&&f[j]<1300)){f[j]=NaN;n++}
+      if(n/f.length<gaps){gaps=n/f.length;best=f}
+    }catch(e){}
+  }
+  if(!best||gaps>.2)throw new Error('ground');
+  const g={b,w,h,f:best,max:max||160,cell};
+  g.at=(lat,lng)=>{
+    const p=merc(lat,lng),x=(p[0]-b[0])/(b[2]-b[0])*w-.5,y=(b[3]-p[1])/(b[3]-b[1])*h-.5,x0=Math.max(0,Math.min(w-2,Math.floor(x))),y0=Math.max(0,Math.min(h-2,Math.floor(y))),dx=Math.max(0,Math.min(1,x-x0)),dy=Math.max(0,Math.min(1,y-y0)),v=(i,j)=>best[j*w+i];
+    return (v(x0,y0)*(1-dx)+v(x0+1,y0)*dx)*(1-dy)+(v(x0,y0+1)*(1-dx)+v(x0+1,y0+1)*dx)*dy;
+  };
+  recent.unshift(g);recent.length=Math.min(recent.length,6);
+  return g;
+}
+const step=(lat,lng,east,north)=>[lat+deg(north/FT/R),lng+deg(east/FT/R/Math.cos(rad(lat)))];
+/* Slope of the hillside itself at a spot, as a share (0.2 = 20%), and which way it falls. Measured over 24 ft. */
+function hill(g,lat,lng){
+  const e=g.at(...step(lat,lng,12,0))-g.at(...step(lat,lng,-12,0)),n=g.at(...step(lat,lng,0,12))-g.at(...step(lat,lng,0,-12));
+  const s=Math.hypot(e,n)/24;return {slope:isNaN(s)?0:s,falls:(deg(Math.atan2(-e,-n))+360)%360};
+}
+const COMPASS=['north','northeast','east','southeast','south','southwest','west','northwest'];
+const toward=a=>COMPASS[Math.round(a/45)%8];
+const dist=(a,b)=>{const h=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;return 2*R*Math.asin(Math.sqrt(h))*FT};
+
+/* Walk a line about every 10 ft. steep = share of the line on a hillside of 20% or more, where a trail has to be cut in by hand. */
+const HILLSIDE=.20,TOO_STEEP=.15;
+async function line(pts){
+  const g=await grid(pts,60,200),spots=[];let along=0;
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],d=dist(a,b),n=Math.max(1,Math.round(d/10));
+    for(let j=i===1?0:1;j<=n;j++){const t=j/n,p=[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];spots.push({p,d:along+d*t,z:g.at(p[0],p[1]),h:hill(g,p[0],p[1]).slope})}
+    along+=d;
+  }
+  if(spots.some(s=>isNaN(s.z)))throw new Error('ground');
+  /* Smooth over about 30 ft, so a log or a ditch doesn't read as a cliff. */
+  const z=spots.map((s,i)=>{const w=spots.slice(Math.max(0,i-1),i+2);return w.reduce((t,x)=>t+x.z,0)/w.length});
+  let up=0,down=0,ref=z[0];z.forEach(v=>{if(v-ref>=1){up+=v-ref;ref=v}else if(ref-v>=1){down+=ref-v;ref=v}});
+  const back=Math.max(1,Math.min(3,spots.length-1)),grade=spots.map((s,i)=>{const a=Math.max(0,i-back),b=Math.min(spots.length-1,i+back);return Math.abs(z[b]-z[a])/Math.max(1,spots[b].d-spots[a].d)});
+  const len=Math.max(1,along),rise=z.slice(1).reduce((t,v,i)=>t+Math.abs(v-z[i]),0);
+  /* Stretches steeper than a trail should run, for the map. */
+  const bad=[];let run=null;spots.forEach((s,i)=>{if(grade[i]>=TOO_STEEP){if(!run)bad.push(run=[]);run.push(s.p.map(v=>+v.toFixed(6)))}else run=null});
+  return {len:Math.round(len),up:Math.round(up),down:Math.round(down),net:Math.round(z[z.length-1]-z[0]),max:+Math.max(...grade).toFixed(3),avg:+(rise/len).toFixed(3),
+    hill:+(spots.reduce((t,s)=>t+s.h,0)/spots.length).toFixed(3),steep:+(spots.filter(s=>s.h>=HILLSIDE).length/spots.length).toFixed(2),
+    badFt:Math.round(grade.filter(v=>v>=TOO_STEEP).length/spots.length*len),bad:bad.filter(b=>b.length>1),
+    prof:Array.from({length:Math.min(60,z.length)},(_,i)=>{const t=i/(Math.min(60,z.length)-1||1)*(z.length-1),a=Math.floor(t);return +(z[a]+(z[Math.min(z.length-1,a+1)]-z[a])*(t-a)).toFixed(1)})};
+}
+/* An outline (or a single spot, looked at as a 12 ft circle): how much the ground falls across it and which way. */
+async function area(pts){
+  const g=await grid(pts,60,160),n=pts.length,c=[pts.reduce((t,p)=>t+p[0],0)/n,pts.reduce((t,p)=>t+p[1],0)/n];
+  const look=n>1?pts.concat([c]):[0,45,90,135,180,225,270,315].map(a=>step(c[0],c[1],6*Math.sin(rad(a)),6*Math.cos(rad(a)))).concat([c]);
+  const z=look.map(p=>g.at(p[0],p[1]));if(z.some(isNaN))throw new Error('ground');
+  /* Best flat plane through the points gives a steadier slope than any one spot. */
+  const k=look.map(p=>[(p[1]-c[1])*rad(1)*R*Math.cos(rad(c[0]))*FT,(p[0]-c[0])*rad(1)*R*FT]),mz=z.reduce((a,b)=>a+b,0)/z.length,mx=k.reduce((a,p)=>a+p[0],0)/k.length,my=k.reduce((a,p)=>a+p[1],0)/k.length;
+  let xx=0,yy=0,xy=0,xz=0,yz=0;k.forEach((p,i)=>{const x=p[0]-mx,y=p[1]-my,v=z[i]-mz;xx+=x*x;yy+=y*y;xy+=x*y;xz+=x*v;yz+=y*v});
+  const det=xx*yy-xy*xy;let s=hill(g,c[0],c[1]);
+  if(Math.abs(det)>1e-3){const a=(xz*yy-yz*xy)/det,b=(yz*xx-xz*xy)/det;s={slope:Math.hypot(a,b),falls:(deg(Math.atan2(-a,-b))+360)%360}}
+  return {fall:+(Math.max(...z)-Math.min(...z)).toFixed(1),slope:+s.slope.toFixed(3),falls:toward(s.falls)};
+}
+/* Contour lines for a view: {step, lines:[{z, segs:[[a,b],...]}]} */
+async function contours(pts,max){
+  const g=await grid(pts,0,max||110),{w,h,b}=g;let f=g.f;
+  for(let k=0;k<2;k++){const o=new Float32Array(f.length);for(let y=0;y<h;y++)for(let x=0;x<w;x++){let t=0,n=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const v=f[Math.min(h-1,Math.max(0,y+j))*w+Math.min(w-1,Math.max(0,x+i))];if(!isNaN(v)){t+=v;n++}}o[y*w+x]=n?t/n:NaN}f=o}
+  let lo=Infinity,hi=-Infinity;f.forEach(v=>{if(v<lo)lo=v;if(v>hi)hi=v});
+  const st=[1,2,5,10,20,50].find(s=>(hi-lo)/s<=16)||100,out=[];
+  const ll=(x,y)=>unmerc(b[0]+(x+.5)/w*(b[2]-b[0]),b[3]-(y+.5)/h*(b[3]-b[1]));
+  for(let z=Math.ceil(lo/st)*st;z<hi;z+=st){
+    const segs=[];
+    for(let y=0;y<h-1;y++)for(let x=0;x<w-1;x++){
+      const q=[f[y*w+x],f[y*w+x+1],f[(y+1)*w+x+1],f[(y+1)*w+x]];if(q.some(isNaN))continue;
+      const c=[[x,y],[x+1,y],[x+1,y+1],[x,y+1]],hit=[];
+      for(let i=0;i<4;i++){const j=(i+1)%4;if((q[i]<z)!==(q[j]<z)){const t=(z-q[i])/(q[j]-q[i]);hit.push(ll(c[i][0]+(c[j][0]-c[i][0])*t,c[i][1]+(c[j][1]-c[i][1])*t))}}
+      if(hit.length>=2)segs.push([hit[0],hit[1]]);if(hit.length===4)segs.push([hit[2],hit[3]]);
+    }
+    if(segs.length)out.push({z,segs});
+  }
+  return {step:st,lines:out};
+}
+window.BoxeGround={line,area,contours,grid,_hill:hill};
+})();

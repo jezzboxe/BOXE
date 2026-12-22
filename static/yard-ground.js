@@ -99,5 +99,51 @@ async function contours(pts,max){
   }
   return {step:st,lines:out};
 }
-window.BoxeGround={line,area,contours,grid,_hill:hill};
+/* ---- water: where rain runs and where it sits ----
+   Fills every dip to the point where it would spill, sends each cell's rain to its steepest neighbor, and counts how much ground drains
+   through each spot. It only knows the bare ground: no gutters, pipes, culverts or buildings. */
+const N8=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+const POND=.25;
+async function water(pts,pad){
+  const g=await grid(pts,pad===undefined?250:pad,220),{w,h,b}=g,n=w*h,z=new Float64Array(n);
+  /* Light smoothing takes out lidar speckle but keeps ditches. */
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){let t=0,k=0;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++){const X=x+i,Y=y+j;if(X<0||Y<0||X>=w||Y>=h)continue;const v=g.f[Y*w+X];if(isNaN(v))continue;const q=i||j?1:4;t+=v*q;k+=q}z[y*w+x]=k?t/k:NaN}
+  const mid=unmerc((b[0]+b[2])/2,(b[1]+b[3])/2),cell=(b[2]-b[0])/w*Math.cos(rad(mid[0]))*FT,sq=cell*cell;
+  /* Priority flood, lowest first, from the edges in. */
+  const full=new Float64Array(n).fill(NaN),done=new Uint8Array(n),hk=[],hv=[];
+  const push=(v,k)=>{let i=hk.length;hk.push(k);hv.push(v);while(i){const q=(i-1)>>1;if(hv[q]<=v)break;hk[i]=hk[q];hv[i]=hv[q];i=q}hk[i]=k;hv[i]=v};
+  const pop=()=>{const k=hk[0],lk=hk.pop(),lv=hv.pop(),m=hk.length;if(m){let i=0;for(;;){let c=2*i+1;if(c>=m)break;if(c+1<m&&hv[c+1]<hv[c])c++;if(hv[c]>=lv)break;hk[i]=hk[c];hv[i]=hv[c];i=c}hk[i]=lk;hv[i]=lv}return k};
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){const k=y*w+x;if(isNaN(z[k])){done[k]=1;continue}
+    const edge=!x||!y||x===w-1||y===h-1||N8.some(d=>isNaN(z[(y+d[1])*w+x+d[0]]));if(edge){done[k]=1;full[k]=z[k];push(z[k],k)}}
+  const order=[];
+  while(hk.length){const k=pop(),x=k%w,y=(k-x)/w;order.push(k);
+    for(const d of N8){const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=w||Y>=h)continue;const q=Y*w+X;if(done[q])continue;done[q]=1;full[q]=Math.max(z[q],full[k]+1e-5);push(full[q],q)}}
+  /* Steepest way down, then add up the ground draining through each cell, highest first. open = some of it comes from past the edge of what we read. */
+  const to=new Int32Array(n).fill(-1),acc=new Float64Array(n),open=new Uint8Array(n);
+  for(const k of order){const x=k%w,y=(k-x)/w;acc[k]=sq;let best=0;
+    N8.forEach((d,i)=>{const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=w||Y>=h)return;const q=Y*w+X,s=(full[k]-full[q])/(i%2?1.4142:1);if(s>best){best=s;to[k]=q}});
+    if(!x||!y||x===w-1||y===h-1)open[k]=1}
+  for(let i=order.length-1;i>=0;i--){const k=order[i],q=to[k];if(q>=0){acc[q]+=acc[k];if(open[k])open[q]=1}}
+  const deep=k=>full[k]-z[k],ll=(x,y)=>unmerc(b[0]+(x+.5)/w*(b[2]-b[0]),b[3]-(y+.5)/h*(b[3]-b[1])),at=k=>ll(k%w,Math.floor(k/w));
+  const cellAt=(lat,lng)=>{const p=merc(lat,lng),x=Math.floor((p[0]-b[0])/(b[2]-b[0])*w),y=Math.floor((b[3]-p[1])/(b[3]-b[1])*h);return x<0||y<0||x>=w||y>=h?-1:y*w+x};
+  /* Low spots: joined cells where water would stand at least 3 in. deep before it spills. */
+  const id=new Int32Array(n),ponds=[];
+  for(let k=0;k<n;k++){if(id[k]||!(deep(k)>=POND))continue;const cells=[k],no=ponds.length+1;id[k]=no;let max=0,low=k;
+    for(let i=0;i<cells.length;i++){const c=cells[i],x=c%w,y=(c-x)/w;if(deep(c)>max){max=deep(c);low=c}for(const d of N8){const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=w||Y>=h)continue;const q=Y*w+X;if(!id[q]&&deep(q)>=POND){id[q]=no;cells.push(q)}}}
+    ponds.push({area:Math.round(cells.length*sq),deep:+max.toFixed(1),at:at(low),cells,feeds:Math.max(...cells.slice(0,4000).map(c=>acc[c]))})}
+  const keep=ponds.filter(p=>p.area>=80).sort((p,q)=>q.area-p.area);
+  /* Streams: follow each path down from where enough ground has drained into it. */
+  const runs=min=>{
+    const used=new Uint8Array(n),out=[],fed=new Uint8Array(n);for(let k=0;k<n;k++)if(acc[k]>=min&&to[k]>=0)fed[to[k]]=1;
+    const heads=order.filter(k=>acc[k]>=min&&!fed[k]).sort((p,q)=>full[q]-full[p]);
+    for(const k0 of heads){let k=k0,line=[],a=0;while(k>=0){line.push(k);a=Math.max(a,acc[k]);if(used[k])break;used[k]=1;k=to[k]}
+      /* Cut into pieces so the line can get wider downstream. */
+      const pt=line.map(at),sm=pt.map((p,i)=>{const s=pt.slice(Math.max(0,i-3),i+4);return i&&i<pt.length-1?[s.reduce((t,v)=>t+v[0],0)/s.length,s.reduce((t,v)=>t+v[1],0)/s.length]:p});
+      for(let i=0;i<line.length-1;){let j=i+1;const lv=Math.floor(Math.log2(acc[line[i]]/min));while(j<line.length-1&&Math.floor(Math.log2(acc[line[j]]/min))===lv)j++;out.push({pts:sm.slice(i,j+1),size:Math.max(0,lv),acc:Math.round(acc[line[j-1]])});i=j}
+    }
+    return out;
+  };
+  return {g,w,h,b,cell,sq,z,full,to,acc,open,deep,at,cellAt,ponds:keep,runs};
+}
+window.BoxeGround={line,area,contours,grid,water,merc,unmerc,_hill:hill};
 })();

@@ -327,7 +327,7 @@ function open(opts){
     else if(a==='pick'){sel=+b.dataset.i;const s=shapes[sel];if(TOOLS[s.tool].unit==='pin')map.panTo(s.pts[0]);else map.fitBounds(L.latLngBounds(s.pts).pad(.4),{maxZoom:21});redraw();paint()}
     else if(a==='ok'){sel=-1;msg='';redraw();paint();show(shapes)}
     else if(a==='del'){shapes.splice(sel,1);sel=-1;msg='';save();redraw();paint()}
-    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true})if(isBig(x))sheet.scrollTop=sheet.scrollHeight}
+    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true});if(isBig(x))sheet.scrollTop=sheet.scrollHeight}
     else if(a==='path'){const x=shapes[sel];if(x.path)delete x.path;else x.path=true;save();paint();const again=sheet.querySelector('[data-a=path]');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}

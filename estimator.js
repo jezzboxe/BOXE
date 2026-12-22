@@ -36,18 +36,21 @@ const T={};TYPES.forEach(t=>{T[t.k]=t});
 const STEPS=['Project','Property','Details','Photos','Contact'];
 const MIN_INSTALL=720,MIN_PW=250;
 /* Dollars per sq ft, low and high. The form and the Draw my yard garden cards both use these. */
-const RATE={conversion:[0.25,0.60],rain:[14,22]};
+const RATE={rain:[14,22]};
+/* Prices that step down with size: [up to this many sq ft, low, high] for each slice of the area. */
+/* Seeded meadow, including killing the lawn and prepping the soil. The first step ends at a quarter acre. */
+const MEADOW=[[10890,1.30,2.50],[Infinity,0.80,1.25]];
 /* Planted beds cost less per sq ft as they grow: [up to this many sq ft, low, high]. Each bed is priced on its own.
    To 100: plants 12 to 15 in. apart. Past 100: 15 to 18 in., then 18 to 24 in. past 500, with about a fifth of
    that extra space in wood chips for walking. Worked out from the labor, plant and mulch rates in the estimate skill. */
-const BED={full:100,steps:[[100,7,12],[500,4.7,6.9],[Infinity,3.5,5.3]],chips:.2,path:[8,15]};
+const BED={full:100,steps:[[100,7,12],[500,4.7,6.9],[Infinity,4,6.5]],chips:.2,path:[8,15]};
 const sum=a=>a.reduce((t,v)=>t+v,0);
-const bedCost=(area,i)=>{let t=0,from=0;BED.steps.forEach(([to,...rate])=>{t+=Math.max(0,Math.min(area,to)-from)*rate[i];from=to});return t};
+const stepCost=(steps,area,i)=>{let t=0,from=0;steps.forEach(([to,...rate])=>{t+=Math.max(0,Math.min(area,to)-from)*rate[i];from=to});return t};
 /* A 3 ft wood chip path with a gentle curve, once across the bed. */
 const pathFeet=area=>area>BED.full?Math.round(1.25*Math.sqrt(area)):0;
 /* areas: a list of sq ft, one per bed. pathFt: total feet of path. */
 function ratePrice(k,areas,pathFt){
-  const cost=k==='beds'?i=>sum(areas.map(a=>bedCost(a,i)))+(pathFt||0)*BED.path[i]:RATE[k]?i=>sum(areas)*RATE[k][i]:null;
+  const cost=k==='beds'?i=>sum(areas.map(a=>stepCost(BED.steps,a,i)))+(pathFt||0)*BED.path[i]:k==='conversion'?i=>stepCost(MEADOW,sum(areas),i):RATE[k]?i=>sum(areas)*RATE[k][i]:null;
   return cost?{low:r50(Math.max(MIN_INSTALL,cost(0))),high:r50(Math.max(MIN_INSTALL,cost(1)))}:null;
 }
 /* What the form knows about the beds: drawn ones separately, or one typed size. */
@@ -358,7 +361,7 @@ function ballpark(){
     let lo=0,hi=0,note='';
     const per=(a,b,min,unit)=>{lo=Math.max(min,sz*a);hi=Math.max(min,sz*b);note=fmt(sz)+' '+unit};
     const add=(a,b)=>{lo+=a;hi+=b};
-    if(k==='conversion'&&sz){per(RATE.conversion[0],RATE.conversion[1],MIN_INSTALL,'sq ft, seeded');note+='. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.'+(sz<5000?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
+    if(k==='conversion'&&sz){const r=ratePrice('conversion',[sz]);lo=r.low;hi=r.high;note=fmt(sz)+' sq ft, with the old lawn killed off and native seed. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.'+(sz<5000?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
     else if(k==='beds'&&sz){
       const b=bedPlan(x),r=ratePrice('beds',b.areas,b.pathFt);lo=r.low;hi=r.high;
       note=fmt(sz)+' sq ft with plants and mulch'+(b.big?'. Plants sit a bit farther apart in bigger beds, with wood chips where you walk':'')+(b.pathFt?'. Includes about '+b.pathFt+' ft of wood chip path':'');

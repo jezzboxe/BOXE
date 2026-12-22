@@ -121,8 +121,9 @@ async function water(pts,pad){
   /* Steepest way down, then add up the ground draining through each cell, highest first. open = some of it comes from past the edge of what we read. */
   const to=new Int32Array(n).fill(-1),acc=new Float64Array(n),open=new Uint8Array(n);
   for(const k of order){const x=k%w,y=(k-x)/w;acc[k]=sq;let best=0;
-    N8.forEach((d,i)=>{const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=w||Y>=h)return;const q=Y*w+X,s=(full[k]-full[q])/(i%2?1.4142:1);if(s>best){best=s;to[k]=q}});
-    if(!x||!y||x===w-1||y===h-1)open[k]=1}
+    /* Water at the edge of the data just leaves. Otherwise it would slide along the edge and draw a line that isn't there. */
+    if(!x||!y||x===w-1||y===h-1){open[k]=1;continue}
+    N8.forEach((d,i)=>{const X=x+d[0],Y=y+d[1];if(X<0||Y<0||X>=w||Y>=h)return;const q=Y*w+X,s=(full[k]-full[q])/(i%2?1.4142:1);if(s>best){best=s;to[k]=q}})}
   for(let i=order.length-1;i>=0;i--){const k=order[i],q=to[k];if(q>=0){acc[q]+=acc[k];if(open[k])open[q]=1}}
   const deep=k=>full[k]-z[k],ll=(x,y)=>unmerc(b[0]+(x+.5)/w*(b[2]-b[0]),b[3]-(y+.5)/h*(b[3]-b[1])),at=k=>ll(k%w,Math.floor(k/w));
   const cellAt=(lat,lng)=>{const p=merc(lat,lng),x=Math.floor((p[0]-b[0])/(b[2]-b[0])*w),y=Math.floor((b[3]-p[1])/(b[3]-b[1])*h);return x<0||y<0||x>=w||y>=h?-1:y*w+x};
@@ -145,5 +146,46 @@ async function water(pts,pad){
   };
   return {g,w,h,b,cell,sq,z,full,to,acc,open,deep,at,cellAt,ponds:keep,runs};
 }
-window.BoxeGround={line,area,contours,grid,water,merc,unmerc,_hill:hill};
+/* Is a point inside an outline? */
+function inside(p,ring){let c=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const a=ring[i],b=ring[j];if((a[0]>p[0])!==(b[0]>p[0])&&p[1]<(b[1]-a[1])*(p[0]-a[0])/(b[0]-a[0])+a[1])c=!c}return c}
+const flat=(p,o)=>[(p[1]-o[1])*rad(1)*R*Math.cos(rad(o[0]))*FT,(p[0]-o[0])*rad(1)*R*FT];
+function toEdge(p,ring){let m=Infinity;for(let i=0;i<ring.length;i++){const a=flat(ring[i],p),b=flat(ring[(i+1)%ring.length],p),dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,-(a[0]*dx+a[1]*dy)/(dx*dx+dy*dy||1)));m=Math.min(m,Math.hypot(a[0]+dx*t,a[1]+dy*t))}return m}
+/* Keep the bends, drop the wiggles. tol in feet. */
+function simple(pts,tol){
+  if(pts.length<3)return pts;const a=pts[0],b=flat(pts[pts.length-1],a),l=Math.hypot(b[0],b[1])||1;let far=0,at=0;
+  for(let i=1;i<pts.length-1;i++){const p=flat(pts[i],a),d=Math.abs(p[0]*b[1]-p[1]*b[0])/l;if(d>far){far=d;at=i}}
+  return far>tol?simple(pts.slice(0,at+1),tol).slice(0,-1).concat(simple(pts.slice(at),tol)):[pts[0],pts[pts.length-1]];
+}
+/* What the water does on one lot, and where a rain garden or dry creek would make sense. house = the address pin, if we have one. */
+function advise(r,ring,house){
+  const lotSq=(()=>{let t=0;const q=ring.map(p=>flat(p,ring[0]));q.forEach((p,i)=>{const n=q[(i+1)%q.length];t+=p[0]*n[1]-n[0]*p[1]});return Math.abs(t/2)})();
+  /* How much ground has to drain through a spot before we draw a line there. Higher on big land, or it turns into a scribble. */
+  const min=Math.max(2500,Math.min(20000,lotSq/25)),cells=[];
+  for(let k=0;k<r.w*r.h;k++)if(r.acc[k]&&inside(r.at(k),ring))cells.push(k);
+  if(!cells.length)return {min,most:0,ponds:[]};
+  const top=cells.reduce((a,b)=>r.acc[b]>r.acc[a]?b:a),near=(p,d)=>house&&dist(p,house)<d,ponds=r.ponds.filter(p=>p.cells.some(k=>inside(r.at(k),ring)));
+  /* Rain garden: plenty of water arriving, fairly flat, clear of the house and the property line. */
+  let spot=null,best=0;
+  cells.forEach(k=>{if(r.acc[k]<min*.4)return;const p=r.at(k);if(near(p,45))return;const h=hill(r.g,p[0],p[1]).slope;if(h>.10||toEdge(p,ring)<14)return;
+    const s=Math.sqrt(Math.min(r.acc[k],20000))*(1-h*6);if(s>best){best=s;spot={at:p,feeds:Math.round(r.acc[k]),slope:h}}});
+  if(spot){const size=Math.max(120,Math.min(400,spot.feeds*.05)),rad0=Math.sqrt(size/Math.PI);spot.pts=[0,1,2,3,4,5,6,7].map(i=>step(spot.at[0],spot.at[1],rad0*1.25*Math.sin(i*Math.PI/4),rad0*.8*Math.cos(i*Math.PI/4)))}
+  /* Dry creek: the main path across the lot, up from its busiest spot and down until it leaves. */
+  let creek=null;
+  if(r.acc[top]>=min){
+    const from={};cells.forEach(k=>{const q=r.to[k];if(q>=0&&(from[q]===undefined||r.acc[k]>r.acc[from[q]]))from[q]=k});
+    const up=[];let k=top;while(from[k]!==undefined&&r.acc[from[k]]>=min*.5){k=from[k];up.push(k)}
+    const down=[];k=r.to[top];while(k>=0&&inside(r.at(k),ring)){down.push(k);k=r.to[k]}
+    const path=up.reverse().concat([top],down).map(r.at),pts=simple(path,5);let len=0;for(let i=1;i<pts.length;i++)len+=dist(pts[i-1],pts[i]);
+    if(len>=25&&pts.length<=40)creek={pts,len:Math.round(len)};
+  }
+  return {min,most:Math.round(r.acc[top]),open:!!r.open[top],ponds,spot,creek,byHouse:!!house&&cells.some(k=>r.acc[k]>=min&&near(r.at(k),25))};
+}
+/* Ground draining to a shape: the busiest cell in it or along it. */
+function feeds(r,pts,isLine){
+  let m=0,o=false;const see=k=>{if(k>=0&&r.acc[k]>m){m=r.acc[k];o=!!r.open[k]}};
+  if(isLine)for(let i=1;i<pts.length;i++)for(let t=0;t<=1;t+=.05)see(r.cellAt(pts[i-1][0]+(pts[i][0]-pts[i-1][0])*t,pts[i-1][1]+(pts[i][1]-pts[i-1][1])*t));
+  else{pts.forEach(p=>see(r.cellAt(p[0],p[1])));for(let k=0;k<r.w*r.h;k++)if(r.acc[k]>m&&inside(r.at(k),pts))see(k)}
+  return {feeds:Math.round(m),feedsOpen:o};
+}
+window.BoxeGround={line,area,contours,grid,water,advise,feeds,inside,merc,unmerc,_hill:hill};
 })();

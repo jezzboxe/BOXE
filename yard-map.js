@@ -210,13 +210,15 @@ function open(opts){
   /* Bigger planted beds: say what changes, and offer a path. */
   const tooBig=s=>s.g&&s.g!=='meadow'&&!price(GARDENS[s.g].type,[measure(s)]);
   function bigBed(s){
-    if(tooBig(s))return '<div class="ym-big"><p class="ym-p">That\u2019s a lot of ground to plant by hand, so we\u2019d price it with you. A seeded meadow covers this much space for far less.</p>'+
-      '<button type="button" class="ym-b chip" data-a="garden" data-g="meadow" data-swap="1">Make it a seeded meadow</button></div>';
+    const swap='<button type="button" class="ym-b chip" data-a="garden" data-g="meadow">Make it a seeded meadow</button>',shady=s.g==='shade';
+    if(tooBig(s))return '<div class="ym-big"><p class="ym-p">That\u2019s a lot of ground to plant by hand, so we\u2019d price it with you.'+(shady?'':' A seeded meadow covers this much space for far less.')+'</p>'+(shady?'':swap)+'</div>';
     if(isField(s))return '<div class="ym-big"><p class="ym-p">Is this mowed lawn, or open ground like a field or pasture? Open ground costs a lot less.</p>'+
       '<button type="button" class="ym-b chip" data-a="field" aria-pressed="'+!!s.field+'">'+(s.field?'\u2713 Open field or pasture':'It\u2019s open field or pasture')+'</button></div>';
     if(!isBig(s))return '';
     const ft=opts.pathFeet(measure(s));
-    return '<div class="ym-big"><p class="ym-p">At this size the plants sit a bit farther apart, with wood chips where you walk.</p>'+
+    /* Past this size, seed makes more sense than plants. Not for shade: meadows need sun. */
+    const m=!shady&&measure(s)>opts.meadowOver?price('conversion',[measure(s)]):null;
+    return '<div class="ym-big">'+(m?'<p class="ym-p"><b>For a space this big, think about a meadow.</b> It\u2019s grown from seed, so it runs about '+money(m).replace(/^About /,'')+'. It needs sun and takes about three years to fill in.</p>'+swap:'')+'<p class="ym-p">At this size the plants sit a bit farther apart, with wood chips where you walk.</p>'+
       '<button type="button" class="ym-b chip" data-a="path" aria-pressed="'+!!s.path+'">'+(s.path?'\u2713 Path through it':'+ Add a path through it')+' <small>about '+ft+' ft</small></button></div>';
   }
   function cards(s){

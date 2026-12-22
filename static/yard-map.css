@@ -41,6 +41,8 @@
 .ym .ym-fine{font-family:'Archivo Narrow',Arial,sans-serif!important;font-size:14px;line-height:1.35;margin:4px 0 0;color:var(--s)}
 .ym-list{display:grid;gap:0;margin-top:10px}
 .ym-b.line{display:flex;justify-content:space-between;gap:12px;text-align:left;background:none;border:0;border-bottom:1px dashed var(--l);color:var(--i);padding:8px 2px;min-height:44px;font-weight:400;align-items:center}
+.ym-lot{position:absolute;left:10px;top:10px;z-index:1000;min-height:44px;padding:6px 12px;border:2px solid #1F241C;background:#FBF8F0;color:#1F241C;font:700 16px/1.1 'Archivo Narrow',Arial,sans-serif;cursor:pointer}
+.ym-lot[hidden]{display:none}.ym-lot:focus-visible{outline:3px solid #2E7DD1;outline-offset:2px}
 .ym-dot i{position:absolute;inset:0;margin:auto;width:18px;height:18px;border-radius:50%;background:#FFFFFF;border:3px solid #1F241C}
 .ym-dot.first i{background:#C2491B;width:24px;height:24px;border-color:#FFFFFF}
 .ym-dot.house i{width:26px;height:26px;background:#C2491B;border-color:#FFFFFF;box-shadow:0 0 0 3px #1F241C}

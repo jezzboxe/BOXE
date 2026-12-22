@@ -33,7 +33,7 @@ const GARDENS={
 };
 const CAN_PICK=['lawn','bed','wet','food','other'],FIRST={wet:'rain',food:'food',bed:'pollinator'};
 const gardenOrder=t=>Object.keys(GARDENS).sort((a,b)=>(b===FIRST[t])-(a===FIRST[t]));
-const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase():'');
+const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase()+(s.path?' with a path':''):'');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=n=>Math.round(n).toLocaleString('en-US');
 const rad=d=>d*Math.PI/180;
@@ -48,7 +48,7 @@ function lengthFt(p){
   let t=0;for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],h=Math.sin(rad(b[0]-a[0])/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(rad(b[1]-a[1])/2)**2;t+=2*R*Math.asin(Math.sqrt(h))}
   return t*FT;
 }
-const money=p=>'$'+n0(p.low)+' to $'+n0(p.high);
+const money=p=>p.low===p.high?'About $'+n0(p.low):'$'+n0(p.low)+' to $'+n0(p.high);
 const measure=s=>TOOLS[s.tool].unit==='area'?areaSqFt(s.pts):TOOLS[s.tool].unit==='line'?lengthFt(s.pts):0;
 function sizeText(s){
   const u=TOOLS[s.tool].unit,m=measure(s);
@@ -171,15 +171,24 @@ function open(opts){
   const dot=(cls,size)=>L.divIcon({className:'ym-dot '+cls,iconSize:[size,size],html:'<i></i>'});
   function save(){store.set({addrKey,shapes,placed,view:[map.getCenter().lat,map.getCenter().lng,map.getZoom()]})}
   const price=opts.price||(()=>null);
-  /* One range for all the picked gardens. Same-priced areas are added up first, the way the form does it. */
+  const isBig=s=>s.g&&GARDENS[s.g].type==='beds'&&measure(s)>opts.bigBed;
+  const pathOf=s=>s.path&&isBig(s)?opts.pathFeet(measure(s)):0;
+  /* One range for all the picked gardens, added up the way the form does it. */
   function together(){
-    const by={};shapes.forEach(s=>{if(s.g)by[GARDENS[s.g].type]=(by[GARDENS[s.g].type]||0)+measure(s)});
-    const ps=Object.keys(by).map(k=>price(k,by[k])).filter(Boolean);
+    const by={},ft={};shapes.forEach(s=>{if(!s.g)return;const k=GARDENS[s.g].type;(by[k]=by[k]||[]).push(measure(s));ft[k]=(ft[k]||0)+pathOf(s)});
+    const ps=Object.keys(by).map(k=>price(k,by[k],ft[k])).filter(Boolean);
     return ps.length?{low:ps.reduce((a,p)=>a+p.low,0),high:ps.reduce((a,p)=>a+p.high,0),part:ps.length<Object.keys(by).length}:null;
+  }
+  /* Bigger planted beds: say what changes, and offer a path. */
+  function bigBed(s){
+    if(!isBig(s))return '';
+    const ft=opts.pathFeet(measure(s));
+    return '<div class="ym-big"><p class="ym-p">At this size the plants sit a bit farther apart, with wood chips where you walk.</p>'+
+      '<button type="button" class="ym-b chip" data-a="path" aria-pressed="'+!!s.path+'">'+(s.path?'\u2713 Path through it':'+ Add a path through it')+' <small>about '+ft+' ft</small></button></div>';
   }
   function cards(s){
     return '<p class="ym-p ym-ask">What would you like here?</p><div class="ym-cards" role="group" aria-label="Garden types">'+gardenOrder(s.tool).map(k=>{
-      const g=GARDENS[k],p=price(g.type,measure(s));
+      const g=GARDENS[k],p=price(g.type,[measure(s)],g.type==='beds'&&s.path&&measure(s)>opts.bigBed?opts.pathFeet(measure(s)):0);
       return '<button type="button" class="ym-card" data-a="garden" data-g="'+k+'" aria-pressed="'+(s.g===k)+'"><img src="/images/plans/'+g.img+'" alt="" width="150" height="100"><b>'+esc(g.label)+'</b><small>'+esc(g.sub)+'</small><em>'+(p?money(p):'Packages from $2,400')+'</em></button>';
     }).join('')+'</div>';
   }
@@ -206,7 +215,7 @@ function open(opts){
         const h=L.marker(p,{icon:dot('corner',44),draggable:true,keyboard:false}).addTo(group);
         h.on('drag',()=>{const q=h.getLatLng();s.pts[j]=[q.lat,q.lng];lay.setLatLngs(s.pts);casing.setLatLngs(s.pts);
           tag.getElement().innerHTML='<span>'+esc(sizeText(s))+'</span>'});
-        h.on('dragend',()=>{save();redraw();paint()});
+        h.on('dragend',()=>{if(s.path&&measure(s)<=opts.bigBed)delete s.path;save();redraw();paint()});
       });
     });
     if(draw&&draw.pts.length){
@@ -285,7 +294,7 @@ function open(opts){
         '<div class="ym-row end">'+btn('cancel',t.unit==='pin'?'Back':'Cancel','ghost')+btn('undo','Undo','ghost',(t.unit==='pin'?pins:n)?'':'disabled')+btn('done','Done','',t.unit==='pin'||n>=need?'':'disabled')+'</div>';
     }else if(sel>=0&&shapes[sel]){
       const s=shapes[sel],t=TOOLS[s.tool];
-      h='<p class="ym-h">'+esc(t.label)+' <strong>'+esc(t.unit==='pin'?(s.remove?'Remove it':'Keep it'):sizeText(s))+'</strong></p><p class="ym-p">'+(t.unit==='pin'?'Drag the pin to move it.':'Drag any white dot to fix a corner.')+'</p>'+note+(CAN_PICK.includes(s.tool)?cards(s)+(s.g?'<p class="ym-fine">'+FINE+'</p>':''):'')+
+      h='<p class="ym-h">'+esc(t.label)+' <strong>'+esc(t.unit==='pin'?(s.remove?'Remove it':'Keep it'):sizeText(s))+'</strong></p><p class="ym-p">'+(t.unit==='pin'?'Drag the pin to move it.':'Drag any white dot to fix a corner.')+'</p>'+note+(CAN_PICK.includes(s.tool)?cards(s)+bigBed(s)+(s.g?'<p class="ym-fine">'+FINE+'</p>':''):'')+
         '<div class="ym-row end stick">'+btn('del','Delete','ghost')+(t.unit==='pin'?btn('cut',s.remove?'Keep this tree':'Remove this tree','ghost'):'')+btn('ok',CAN_PICK.includes(s.tool)&&!s.g?'Not sure yet':'Looks good')+'</div>';
     }else{
       const sum=together();
@@ -318,7 +327,8 @@ function open(opts){
     else if(a==='pick'){sel=+b.dataset.i;const s=shapes[sel];if(TOOLS[s.tool].unit==='pin')map.panTo(s.pts[0]);else map.fitBounds(L.latLngBounds(s.pts).pad(.4),{maxZoom:21});redraw();paint()}
     else if(a==='ok'){sel=-1;msg='';redraw();paint();show(shapes)}
     else if(a==='del'){shapes.splice(sel,1);sel=-1;msg='';save();redraw();paint()}
-    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true})}
+    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true})if(isBig(x))sheet.scrollTop=sheet.scrollHeight}
+    else if(a==='path'){const x=shapes[sel];if(x.path)delete x.path;else x.path=true;save();paint();const again=sheet.querySelector('[data-a=path]');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}
     else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));close();opts.onSave(out)}
@@ -375,6 +385,6 @@ async function picture(shapes,address){
 }
 /* Short text for the request email, and the corner points for the site plan tools. */
 function describe(shapes){return shapes.map((s,i)=>(i+1)+' '+nameOf(s)+' ('+sizeText(s)+')').join('; ')}
-function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
+function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.path?{path:1}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
 window.BoxeYard={open,picture,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup}};
 })();

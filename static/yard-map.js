@@ -21,8 +21,31 @@ const TOOLS={
  fence:{label:'Fence line',unit:'line',color:'#FFFFFF'},
  trail:{label:'Trail',unit:'line',color:'#FFE082'},
  other:{label:'Other area',unit:'area',color:'#B0BEC5'},
+ creek:{label:'Dry creek bed',unit:'line',color:'#4DD0E1'},
+ wall:{label:'Retaining wall',unit:'line',color:'#D7CCC8'},
+ drive:{label:'Driveway or walk to wash',unit:'area',color:'#90CAF9'},
+ washdeck:{label:'Deck or patio to wash',unit:'area',color:'#80CBC4'},
+ mow:{label:'Lawn to mow',unit:'area',color:'#AED581'},
+ build:{label:'Addition',unit:'area',color:'#FFAB91'},
+ coop:{label:'Coop spot',unit:'pin',color:'#FF8A65'},
  tree:{label:'Tree',unit:'pin',color:'#9CCC65'}
 };
+/* Choices for the building jobs. f = the form's field, v = [value, label, small print]. The first group shows a price on each choice. */
+const CHOICES={
+ fence:[{f:'style',ask:'What kind of fence?',v:[['privacy','Privacy'],['shadowbox','Shadowbox'],['picket','Picket'],['rail','Split rail or farm'],['wire','Hog wire or deer']]},
+  {f:'height',ask:'How tall?',v:[['4','About 4 ft'],['6','About 6 ft'],['8','8 ft']]},{f:'gates',ask:'Gates',v:[['0','None'],['1','One'],['2','Two']]},{f:'remove',ask:'Old fence to take out?',v:[['yes','Yes'],['no','No']]}],
+ trail:[{f:'surface',ask:'What should it be made of?',v:[['natural','Natural dirt'],['gravel','Gravel']]}],
+ deck:[{f:'material',ask:'What should it be made of?',v:[['pt','Pressure-treated wood'],['composite','Composite']]},{f:'height',ask:'How high off the ground?',v:[['ground','At ground level'],['raised','Raised, needs stairs']]},{f:'remove',ask:'Old deck to take out?',v:[['yes','Yes'],['no','No']]}],
+ brush:[{f:'density',ask:'How thick is it?',v:[['light','Light','Easy to walk through'],['medium','Medium','Some spots hard to walk'],['heavy','Heavy','You can\u2019t see far']]}],
+ stone:[{f:'kind',ask:'What would you like here?',v:[['patio','Patio'],['fire','Fire circle']]}],
+ wall:[{f:'tall',ask:'About how tall?',v:[['2','2 ft'],['3','3 ft'],['4','4 ft or more']]}],
+ mow:[{f:'freq',ask:'How often?',v:[['weekly','Weekly'],['biweekly','Every two weeks'],['once','Just once']]}]
+};
+/* If the hill data is down, ask instead. */
+const TERRAIN={f:'terrain',ask:'What\u2019s the ground like?',v:[['flat','Mostly flat'],['rolling','Rolling'],['steep','Steep hillside']]};
+const choicesFor=s=>(CHOICES[s.tool]||[]).concat(s.tool==='trail'&&(!s.e||s.e.none)?[TERRAIN]:[]);
+const choiceText=s=>{const o=s.o||{};return choicesFor(s).map(c=>{const v=c.v.find(x=>x[0]===o[c.f]);if(!v)return '';
+  return c.f==='gates'?(v[0]==='0'?'':v[0]==='1'?'1 gate':v[0]+' gates'):c.f==='remove'?(v[0]==='yes'?'old one removed':''):v[1].toLowerCase()}).filter(Boolean).join(', ')};
 /* Garden types to pick from. `type` is the estimate form's project type, which also sets the price. */
 const GARDENS={
  meadow:{label:'Seeded meadow',sub:'Bare soil, then grown in',type:'conversion',img:'meadow.webp'},
@@ -34,7 +57,7 @@ const GARDENS={
 };
 const CAN_PICK=['lawn','bed','wet','food','other'],FIRST={wet:'rain',food:'food',bed:'pollinator'};
 const gardenOrder=t=>Object.keys(GARDENS).sort((a,b)=>(b===FIRST[t])-(a===FIRST[t]));
-const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase()+(s.path?' with a path':'')+(s.field?' on open field':''):'');
+const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase()+(s.path?' with a path':'')+(s.field?' on open field':''):choiceText(s)?', '+choiceText(s):'');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=n=>Math.round(n).toLocaleString('en-US');
 const rad=d=>d*Math.PI/180;
@@ -53,6 +76,7 @@ const money=p=>p.low===p.high?'About $'+n0(p.low):'$'+n0(p.low)+' to $'+n0(p.hig
 const measure=s=>TOOLS[s.tool].unit==='area'?areaSqFt(s.pts):TOOLS[s.tool].unit==='line'?lengthFt(s.pts):0;
 function sizeText(s){
   const u=TOOLS[s.tool].unit,m=measure(s);
+  if(s.tool==='coop')return 'spot';
   if(u==='pin')return s.remove?'remove':'keep';
   if(u==='line')return n0(m)+' ft';
   return m>=21780?(m/43560).toFixed(2)+' acres':n0(m)+' sq ft';
@@ -141,6 +165,41 @@ async function lotAt(lat,lng){
 const lotText=l=>{const a=areaSqFt(l)/43560;return a<.1?n0(areaSqFt(l))+' sq ft':a.toFixed(2)+' acres'};
 const nice=s=>String(s||'').toLowerCase().replace(/(^|[\s-])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 
+/* ---- the ground under a shape (yard-ground.js). s.e holds the answer, or {none:1} if the service didn't have one. ---- */
+const groundKey=s=>s.pts.map(p=>p[0].toFixed(6)+','+p[1].toFixed(6)).join(' ');
+async function measureGround(s){
+  if(s.tool==='tree')return;const k=groundKey(s);if(s.e&&s.e.k===k&&!s.e.none)return;
+  let e;try{e=await window.BoxeGround[TOOLS[s.tool].unit==='line'?'line':'area'](s.pts)}catch(x){e={none:1}}
+  if(groundKey(s)===k)s.e={...e,k};
+}
+/* Fill in any that are missing before sending, but never hold the form up for long. */
+const allGround=shapes=>Promise.race([Promise.all(shapes.map(measureGround)),new Promise(z=>setTimeout(z,6000))]);
+const pc=v=>Math.round(v*100)+'%';
+/* For the crew: what the ground does at each shape. */
+function groundText(s){
+  const e=s.e;if(!e||e.none||s.tool==='tree')return '';
+  return TOOLS[s.tool].unit==='line'?'climbs '+e.up+' ft, drops '+e.down+' ft, average grade '+pc(e.avg)+', steepest '+pc(e.max)+', hillside averages '+pc(e.hill)+(s.tool==='trail'?', '+pc(e.steep)+' of it on steep hillside, '+e.badFt+' ft steeper than 15%':'')
+    :'slopes '+pc(e.slope)+', falls '+e.fall+' ft across, toward the '+e.falls;
+}
+/* For the customer: only when it matters to the job. */
+function groundNote(s){
+  const e=s.e,p=t=>'<p class="ym-p ym-ground">'+t+'</p>';if(!e||e.none)return '';
+  if(s.tool==='trail'){
+    const lo=Math.min(...e.prof),hi=Math.max(...e.prof),top=Math.max(8,hi-lo),n=e.prof.length-1||1,xy=e.prof.map((z,i)=>(i/n*300).toFixed(1)+' '+(52-(z-lo)/top*44).toFixed(1)).join('L');
+    return '<svg class="ym-prof" viewBox="0 0 300 60" preserveAspectRatio="none" role="img" aria-label="Side view of the hill along the trail"><path class="f" d="M0 60L'+xy+'L300 60Z"/><path class="l" d="M'+xy+'"/></svg>'+
+      p((e.up<5&&e.down<5?'Pretty flat the whole way.':(e.up&&e.down?'Climbs about '+e.up+' ft and drops about '+e.down+' ft.':e.up?'Climbs about '+e.up+' ft.':'Drops about '+e.down+' ft.')+' Steepest stretch: '+pc(e.max)+'.')+(e.steep>=.15?' About '+n0(s_len(s)*e.steep)+' ft of it crosses steep hillside, which we cut in by hand.':''))+
+      (e.badFt>=30?p('<b>The orange stretches are steep for a trail.</b> A route that angles across the hill is easier to walk and washes out less. Drag the dots to try one.'):'');
+  }
+  if(s.tool==='creek')return p(Math.max(e.up,e.down)<1.5||e.avg<.01?'The ground is nearly flat here, so water may sit in it.':Math.min(e.up,e.down)>=1.5?'<b>Water would have to run uphill partway.</b> Try following the ground down to a low spot.':'It falls about '+Math.max(e.up,e.down)+' ft from end to end, so water will move.');
+  if(s.tool==='fence'&&Math.max(e.up,e.down)>=4)return p('The ground changes about '+Math.max(e.up,e.down)+' ft along this line. We step or slope the fence to match.');
+  if(s.tool==='deck'&&e.fall>=2.5)return p('The ground falls about '+Math.round(e.fall)+' ft across this spot, so one side would sit higher and may need stairs and a railing.');
+  if((s.tool==='stone'||s.tool==='build')&&e.fall>=1.5)return p('The ground falls about '+Math.round(e.fall)+' ft across this spot. Leveling it, or a low wall, can add cost.');
+  if(s.tool==='coop')return p(e.fall<=1?'Nice and level. Good spot for a coop.':'The ground falls about '+e.fall+' ft across a coop here, so it would need some leveling.');
+  if(s.g==='rain'&&e.slope>=.12)return p('<b>This spot is steep for a rain garden</b> (about '+pc(e.slope)+'). A flatter spot nearby would hold water better.');
+  return '';
+}
+const s_len=s=>lengthFt(s.pts);
+
 /* ---- saved progress ---- */
 const store={
   get(){try{const v=JSON.parse(localStorage.getItem(KEY)||'null');return v&&Date.now()-v.at<KEEP_DAYS*864e5&&Array.isArray(v.shapes)?v:null}catch(e){return null}},
@@ -149,9 +208,9 @@ const store={
 };
 
 function open(opts){
-  const L=window.L,tools=opts.tools.filter(t=>TOOLS[t]);
+  const L=window.L,tools=opts.tools.filter(t=>TOOLS[t]),extra=(opts.more||[]).filter(t=>TOOLS[t]&&!tools.includes(t));
   const addrKey=String(opts.address||'').trim().toLowerCase();
-  let shapes=[],draw=null,sel=-1,placed=false,found=[],pin=null,busy=false,msg='',tileFails=0,confirmClear=false,closed=false,lot=null,lotOn=true,lotAsk=0,place=null,typed=false;
+  let shapes=[],draw=null,sel=-1,placed=false,found=[],pin=null,busy=false,msg='',tileFails=0,confirmClear=false,closed=false,lot=null,lotOn=true,lotAsk=0,place=null,typed=false,moreOn=false,hillsOn=false,hillAsk=0,lastKey='';
   const dlg=document.createElement('dialog');
   dlg.className='ym';dlg.setAttribute('aria-label','Draw my yard');
   dlg.innerHTML='<div class="ym-top"><b>Draw my yard</b><button type="button" class="ym-x" data-a="close" aria-label="Close the map">&times;</button></div>'+
@@ -176,11 +235,29 @@ function open(opts){
   aerial.on('tileunload',e=>{if(e.tile._stop)e.tile._stop.abort()});
   aerial.on('tileerror',()=>{if(++tileFails===3){msg='The aerial photo isn\u2019t loading right now. You can close this and type a size instead.';paint()}});
   aerial.on('tileload',()=>{if(tileFails>=3){msg='';paint()}tileFails=0});
-  const lotLayer=L.layerGroup().addTo(map),group=L.layerGroup().addTo(map);
+  const hillLayer=L.layerGroup().addTo(map),lotLayer=L.layerGroup().addTo(map),group=L.layerGroup().addTo(map);
 
   /* Property line: a dashed outline of their lot, with a button to hide it. */
-  const lotBtn=L.DomUtil.create('button','ym-lot',dlg.querySelector('#ymMap'));lotBtn.type='button';lotBtn.dataset.a='lot';lotBtn.hidden=true;
+  const ctl=L.DomUtil.create('div','ym-ctl',dlg.querySelector('#ymMap')),lotBtn=L.DomUtil.create('button','ym-lot',ctl);lotBtn.type='button';lotBtn.dataset.a='lot';lotBtn.hidden=true;
   L.DomEvent.disableClickPropagation(lotBtn);lotBtn.addEventListener('click',()=>{lotOn=!lotOn;drawLot()});
+  /* Hills: contour lines for whatever part of the map is showing. */
+  const hillBtn=L.DomUtil.create('button','ym-hill',ctl);hillBtn.type='button';hillBtn.hidden=true;L.DomEvent.disableClickPropagation(hillBtn);
+  const hillName=t=>{hillBtn.textContent=t||(hillsOn?'Hide hills':'Show hills');hillBtn.setAttribute('aria-pressed',hillsOn)};hillName();
+  hillBtn.addEventListener('click',()=>{hillsOn=!hillsOn;drawHills()});
+  async function drawHills(){
+    const ask=++hillAsk;if(!hillsOn){hillLayer.clearLayers();hillName();return}
+    if(map.getZoom()<15){hillLayer.clearLayers();hillName('Zoom in for hills');return}
+    hillName('Reading hills\u2026');const b=map.getBounds();let c=null;
+    try{c=await window.BoxeGround.contours([[b.getSouth(),b.getWest()],[b.getNorth(),b.getEast()]],110)}catch(e){}
+    if(closed||ask!==hillAsk)return;hillLayer.clearLayers();
+    if(!c){hillsOn=false;hillName('Hills not available');return}
+    hillName();
+    c.lines.forEach(l=>{
+      const major=l.z%(c.step*5)===0;
+      L.polyline(l.segs,{color:'#FFF3C4',weight:major?2.6:1.3,opacity:major?.95:.7,interactive:false,smoothFactor:0}).addTo(hillLayer);
+      if(major||c.lines.length<5){const m=l.segs[Math.floor(l.segs.length/2)][0];L.marker(m,{interactive:false,keyboard:false,icon:L.divIcon({className:'ym-elev',iconSize:null,html:'<span>'+l.z+' ft</span>'})}).addTo(hillLayer)}
+    });
+  }
   function drawLot(){
     lotLayer.clearLayers();lotBtn.hidden=!lot;if(!lot)return;
     lotBtn.textContent=lotOn?'Hide property line':'Show property line';lotBtn.setAttribute('aria-pressed',lotOn);
@@ -201,11 +278,37 @@ function open(opts){
   const pathOf=s=>s.path&&isBig(s)?opts.pathFeet(measure(s)):0;
   const isField=s=>s.g==='meadow'&&measure(s)>opts.bigField;
   const fieldOf=s=>s.field&&isField(s)?measure(s):0;
-  /* One range for all the picked gardens, added up the way the form does it. */
+  /* The form's project type for a shape, and one shape's own price. */
+  const typeOf=s=>s.g?GARDENS[s.g].type:opts.typeOf(s.tool);
+  const asLine=s=>({tool:s.tool,n:Math.round(measure(s)),o:s.o||{},steep:s.e&&!s.e.none?s.e.steep:undefined});
+  const jobPrice=s=>opts.job(typeOf(s),[asLine(s)]);
+  /* One range for the whole drawing, added up the way the form does it. */
   function together(){
-    const by={},ft={},open={};shapes.forEach(s=>{if(!s.g)return;const k=GARDENS[s.g].type;(by[k]=by[k]||[]).push(measure(s));ft[k]=(ft[k]||0)+pathOf(s);open[k]=(open[k]||0)+fieldOf(s)});
-    const ps=Object.keys(by).map(k=>price(k,by[k],ft[k],open[k])).filter(Boolean);
-    return ps.length?{low:ps.reduce((a,p)=>a+p.low,0),high:ps.reduce((a,p)=>a+p.high,0),part:ps.length<Object.keys(by).length}:null;
+    const by={};shapes.forEach(s=>{const k=typeOf(s);if(k&&s.tool!=='coop')(by[k]=by[k]||[]).push(s)});
+    const ps=Object.keys(by).map(k=>opts.isJob(k)?opts.job(k,by[k].map(asLine)):price(k,by[k].map(measure),by[k].reduce((t,s)=>t+pathOf(s),0),by[k].reduce((t,s)=>t+fieldOf(s),0)));
+    const ok=ps.filter(Boolean);
+    return ok.length?{low:ok.reduce((a,p)=>a+p.low,0),high:ok.reduce((a,p)=>a+p.high,0),part:ok.length<ps.length||ok.some(p=>p.part)}:null;
+  }
+  /* The choices for a fence, trail, deck and so on. The first group carries prices. */
+  function choices(s){
+    const list=choicesFor(s),o=s.o||{};
+    return list.map((c,n)=>'<p class="ym-p ym-ask">'+c.ask+'</p><div class="ym-opts" role="group" aria-label="'+esc(c.ask)+'">'+c.v.map(v=>{
+      const p=n===0&&c.f!=='terrain'?opts.job(typeOf(s),[{...asLine(s),o:{...o,[c.f]:v[0]}}]):null;
+      return '<button type="button" class="ym-opt" data-a="opt" data-f="'+c.f+'" data-v="'+v[0]+'" aria-pressed="'+(o[c.f]===v[0])+'"><b>'+esc(v[1])+'</b>'+(v[2]?'<small>'+esc(v[2])+'</small>':'')+(n===0&&c.f!=='terrain'?'<em>'+(p?money(p):'Let\u2019s talk')+'</em>':'')+'</button>';
+    }).join('')+'</div>').join('');
+  }
+  const PLAIN=['creek','drive','washdeck','build'];
+  function jobPanel(s){
+    if(s.tool==='coop')return groundNote(s);
+    if(!opts.isJob(opts.typeOf(s.tool)))return '';
+    const p=jobPrice(s);
+    return groundNote(s)+choices(s)+(PLAIN.includes(s.tool)?'<p class="ym-sum">Rough price: <strong>'+(p?money(p):'Let\u2019s talk')+'</strong></p>':'')+
+      (s.tool==='mow'&&p?'<p class="ym-fine">'+(s.o&&s.o.freq==='once'?'One visit.':'For the whole season, April through October. About '+opts.perVisit(asLine(s))+' a visit.')+'</p>':'')+
+      (s.tool==='wall'&&s.o&&s.o.tall==='4'?'<p class="ym-p">Walls this tall often need an engineer, so we price them with you.</p>':'')+'<p class="ym-fine">'+FINE+'</p>';
+  }
+  async function readGround(s){
+    if(s.tool==='tree')return;const k=s.e&&s.e.k;await measureGround(s);if(closed||!shapes.includes(s))return;
+    if(!s.e||s.e.k!==k){save();if(shapes[sel]===s)redraw();if(!draw)paint()}
   }
   /* Bigger planted beds: say what changes, and offer a path. */
   const tooBig=s=>s.g&&s.g!=='meadow'&&!price(GARDENS[s.g].type,[measure(s)]);
@@ -234,23 +337,25 @@ function open(opts){
     shapes.forEach((s,i)=>{
       const t=TOOLS[s.tool],on=i===sel;
       if(t.unit==='pin'){
-        const m=L.marker(s.pts[0],{icon:dot('tree'+(s.remove?' cut':'')+(on?' on':''),36),draggable:on&&!draw,title:'Tree'}).addTo(group);
+        const m=L.marker(s.pts[0],{icon:dot('tree'+(s.tool==='coop'?' coop':s.remove?' cut':'')+(on?' on':''),36),draggable:on&&!draw,title:t.label}).addTo(group);
         m.on('click',e=>{if(draw)tap(e.latlng);else pick(i)});
-        m.on('dragend',()=>{const p=m.getLatLng();s.pts[0]=[p.lat,p.lng];save();paint()});
+        m.on('dragend',()=>{const p=m.getLatLng();s.pts[0]=[p.lat,p.lng];save();paint();readGround(s)});
         return;
       }
       const st={color:t.color,weight:on?5:3,fillColor:t.color,fillOpacity:on?.38:.26,bubblingMouseEvents:false};
       const casing=(t.unit==='line'?L.polyline:L.polygon)(s.pts,{color:'#1F241C',weight:(on?5:3)+3,fill:false,interactive:false,opacity:.75}).addTo(group);
       const lay=(t.unit==='line'?L.polyline(s.pts,{...st,weight:on?6:4}):L.polygon(s.pts,st)).addTo(group);
       lay.on('click',e=>{if(draw)tap(e.latlng);else pick(i)});
-      const mid=t.unit==='line'?s.pts[Math.floor((s.pts.length-1)/2)]:null;
+      /* Stretches too steep for a trail. */
+      if(s.tool==='trail'&&s.e&&s.e.bad&&s.e.k===groundKey(s))s.e.bad.forEach(b=>L.polyline(b,{color:'#FF5A1F',weight:on?7:5,interactive:false}).addTo(group));
+      const half=Math.max(0,Math.floor(s.pts.length/2)-1),mid=t.unit==='line'?[0,1].map(q=>(s.pts[half][q]+s.pts[half+1][q])/2):null;
       const at=mid||lay.getBounds().getCenter();
       const tag=L.marker(at,{interactive:false,keyboard:false,icon:L.divIcon({className:'ym-tag',iconSize:null,html:'<span>'+esc(sizeText(s))+'</span>'})}).addTo(group);
       if(on&&!draw)s.pts.forEach((p,j)=>{
         const h=L.marker(p,{icon:dot('corner',44),draggable:true,keyboard:false}).addTo(group);
         h.on('drag',()=>{const q=h.getLatLng();s.pts[j]=[q.lat,q.lng];lay.setLatLngs(s.pts);casing.setLatLngs(s.pts);
           tag.getElement().innerHTML='<span>'+esc(sizeText(s))+'</span>'});
-        h.on('dragend',()=>{if(s.path&&measure(s)<=opts.bigBed)delete s.path;if(s.field&&!isField(s))delete s.field;save();redraw();paint()});
+        h.on('dragend',()=>{if(s.path&&measure(s)<=opts.bigBed)delete s.path;if(s.field&&!isField(s))delete s.field;save();redraw();paint();readGround(s)});
       });
     });
     if(draw&&draw.pts.length){
@@ -272,7 +377,7 @@ function open(opts){
   function tap(ll){
     if(!draw)return;
     const p=[ll.lat,ll.lng];
-    if(TOOLS[draw.tool].unit==='pin'){shapes.push({tool:draw.tool,pts:[p],remove:false});save()}
+    if(TOOLS[draw.tool].unit==='pin'){if(draw.tool==='coop'){shapes=shapes.filter(x=>x.tool!=='coop');const c={tool:'coop',pts:[p]};shapes.push(c);sel=shapes.length-1;draw=null;readGround(c)}else shapes.push({tool:draw.tool,pts:[p],remove:false});save()}
     else draw.pts.push(p);
     msg='';redraw();paint();
   }
@@ -284,11 +389,11 @@ function open(opts){
       shapes.push({tool:draw.tool,pts:draw.pts});sel=shapes.length-1;
       msg=t.unit==='area'&&crosses(draw.pts)?'This outline crosses itself, so the size may be off. Drag the corners to fix it.':'';
     }
-    draw=null;save();redraw();paint();show(sel>=0?[shapes[sel]]:shapes);
+    draw=null;save();redraw();paint();show(sel>=0?[shapes[sel]]:shapes);if(sel>=0)readGround(shapes[sel]);
   }
   function pick(i){sel=sel===i?-1:i;msg='';redraw();paint();show(sel>=0?[shapes[sel]]:shapes)}
   map.on('click',e=>{if(draw)tap(e.latlng);else if(sel>=0)pick(sel)});
-  map.on('moveend',()=>{if(placed)save()});
+  map.on('moveend',()=>{if(placed)save();if(hillsOn)drawHills()});
 
   function goTo(h){if(closed)return;pin=[h.lat,h.lng];found=[];msg='';map.setView(pin,19);place=h.label?{address:h.label.split(', ')[0],city:h.label.split(', ')[1]||'',typed}:null;lot=null;drawLot();findLot(h.lat,h.lng,true);redraw();paint()}
   async function search(q){
@@ -312,6 +417,7 @@ function open(opts){
     if(closed)return;
     const wasCards=sheet.querySelector('.ym-cards'),slid=wasCards?wasCards.scrollLeft:0,down=sheet.scrollTop;
     const note=msg?'<p class="ym-msg" role="alert">'+esc(msg)+'</p>':'';
+    const key=placed+'|'+(draw?draw.tool:'')+'|'+sel,same=key===lastKey;lastKey=key;hillBtn.hidden=!placed;
     let h;
     if(!placed){
       const cur=dlg.querySelector('#ymQ'),val=q!==undefined?q:cur?cur.value:(opts.address||'');
@@ -324,23 +430,23 @@ function open(opts){
       const t=TOOLS[draw.tool],n=draw.pts.length,need=t.unit==='area'?3:2,live=n>=need?sizeText({tool:draw.tool,pts:draw.pts}):'';
       const pins=shapes.filter(s=>s.tool===draw.tool).length;
       h='<p class="ym-h">'+esc(t.label)+(live?' <strong>'+live+'</strong>':'')+'</p><p class="ym-p">'+
-        (t.unit==='pin'?'Tap each tree that matters.'+(pins?' '+pins+' so far.':''):n===0?(t.unit==='area'?'Tap each corner of the area.':'Tap along the line, from one end to the other.'):
+        (draw.tool==='coop'?'Tap where the coop would go.':t.unit==='pin'?'Tap each tree that matters.'+(pins?' '+pins+' so far.':''):n===0?(t.unit==='area'?'Tap each corner of the area.':'Tap along the line, from one end to the other.'):
          n<need?'Keep going. Tap the next '+(t.unit==='area'?'corner.':'point.'):t.unit==='area'?'Tap more corners, or tap Done.':'Tap more points, or tap Done.')+' Drag to move the map.</p>'+note+
         '<div class="ym-row end">'+btn('cancel',t.unit==='pin'?'Back':'Cancel','ghost')+btn('undo','Undo','ghost',(t.unit==='pin'?pins:n)?'':'disabled')+btn('done','Done','',t.unit==='pin'||n>=need?'':'disabled')+'</div>';
     }else if(sel>=0&&shapes[sel]){
       const s=shapes[sel],t=TOOLS[s.tool];
-      h='<p class="ym-h">'+esc(t.label)+' <strong>'+esc(t.unit==='pin'?(s.remove?'Remove it':'Keep it'):sizeText(s))+'</strong></p><p class="ym-p">'+(t.unit==='pin'?'Drag the pin to move it.':'Drag any white dot to fix a corner.')+'</p>'+note+(CAN_PICK.includes(s.tool)?cards(s)+bigBed(s)+(s.g?'<p class="ym-fine">'+FINE+'</p>':''):'')+
-        '<div class="ym-row end stick">'+btn('del','Delete','ghost')+(t.unit==='pin'?btn('cut',s.remove?'Keep this tree':'Remove this tree','ghost'):'')+btn('ok',CAN_PICK.includes(s.tool)&&!s.g?'Not sure yet':'Looks good')+'</div>';
+      h='<p class="ym-h">'+esc(t.label)+' <strong>'+esc(s.tool==='coop'?'':t.unit==='pin'?(s.remove?'Remove it':'Keep it'):sizeText(s))+'</strong></p><p class="ym-p">'+(t.unit==='pin'?'Drag the pin to move it.':t.unit==='line'?'Drag any white dot to move the line.':'Drag any white dot to fix a corner.')+'</p>'+note+(CAN_PICK.includes(s.tool)?cards(s)+groundNote(s)+bigBed(s)+(s.g?'<p class="ym-fine">'+FINE+'</p>':''):jobPanel(s))+
+        '<div class="ym-row end stick">'+btn('del','Delete','ghost')+(s.tool==='tree'?btn('cut',s.remove?'Keep this tree':'Remove this tree','ghost'):'')+btn('ok',(CAN_PICK.includes(s.tool)&&!s.g)||(CHOICES[s.tool]&&!(s.o||{})[CHOICES[s.tool][0].f])?'Not sure yet':'Looks good')+'</div>';
     }else{
       const sum=together();
-      h='<p class="ym-h">'+(shapes.length?'2. Add another, or finish up':'2. What do you want to outline?')+'</p><div class="ym-tools">'+
-        tools.map(k=>btn('tool','<i style="background:'+TOOLS[k].color+'"></i>'+esc(TOOLS[k].label),'chip','data-t="'+k+'"')).join('')+'</div>'+note+
+      h='<p class="ym-h">'+(shapes.length?'2. Add another, or finish up':'2. What do you want to draw?')+'</p><div class="ym-tools">'+
+        (moreOn?tools.concat(extra):tools).map(k=>btn('tool','<i style="background:'+TOOLS[k].color+'"></i>'+esc(TOOLS[k].label),'chip','data-t="'+k+'"')).join('')+(extra.length&&!moreOn?btn('more','More\u2026','chip'):'')+'</div>'+note+
         (shapes.length?'<div class="ym-list two">'+shapes.map((s,i)=>btn('pick','<span>'+esc(nameOf(s))+'</span><span>'+esc(sizeText(s))+'</span>','line','data-i="'+i+'"')).join('')+'</div>':'')+
-        (sum?'<p class="ym-sum">Gardens so far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'Areas marked \u201cLet\u2019s talk\u201d aren\u2019t in this total. ':'')+FINE+'</p>':'')+
+        (sum?'<p class="ym-sum">So far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'Areas marked \u201cLet\u2019s talk\u201d aren\u2019t in this total. ':'')+FINE+'</p>':'')+
         '<div class="ym-row end stick">'+btn(shapes.length?'clear':'back',shapes.length?(confirmClear?'Tap again to erase it all':'Start over'):'Different address','ghost')+btn('save','Use this drawing','',shapes.length?'':'disabled')+'</div>';
     }
     sheet.innerHTML=h;
-    const nowCards=sheet.querySelector('.ym-cards');if(nowCards&&wasCards){nowCards.scrollLeft=slid;sheet.scrollTop=down}
+    const nowCards=sheet.querySelector('.ym-cards');if(nowCards&&wasCards)nowCards.scrollLeft=slid;if(same)sheet.scrollTop=down;
     dlg.classList.toggle('drawing',!!draw);
     map.invalidateSize({pan:false});
   }
@@ -353,7 +459,9 @@ function open(opts){
     else if(a==='locate')locate();
     else if(a==='place'){placed=true;msg='';const c=map.getCenter();if(!pin||!map.getBounds().contains(pin)){place=null;findLot(c.lat,c.lng)}if(map.getZoom()<17)map.setZoom(18);save();redraw();paint()}
     else if(a==='back'){placed=false;msg='';redraw();paint()}
-    else if(a==='tool'){draw={tool:b.dataset.t,pts:[]};sel=-1;msg='';redraw();paint()}
+    else if(a==='more'){moreOn=true;paint()}
+    else if(a==='opt'){const x=shapes[sel],f=b.dataset.f,v=b.dataset.v;x.o=x.o||{};if(x.o[f]===v)delete x.o[f];else x.o[f]=v;save();paint();const again=sheet.querySelector('[data-f="'+f+'"][data-v="'+v+'"]');if(again)again.focus({preventScroll:true})}
+    else if(a==='tool'){draw={tool:b.dataset.t,pts:[]};sel=-1;msg='';redraw();paint();if(/^(trail|creek|wall)$/.test(draw.tool)&&!hillsOn){hillsOn=true;drawHills()}}
     else if(a==='undo'){
       if(TOOLS[draw.tool].unit==='pin'){for(let i=shapes.length-1;i>=0;i--)if(shapes[i].tool===draw.tool){shapes.splice(i,1);break}save()}else draw.pts.pop();
       redraw();paint()}
@@ -366,7 +474,7 @@ function open(opts){
     else if(a==='path'||a==='field'){const x=shapes[sel];if(x[a])delete x[a];else x[a]=true;save();paint();const again=sheet.querySelector('[data-a='+a+']');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}
-    else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));const extra={place,lot};close();opts.onSave(out,extra)}
+    else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));const found={place,lot};close();opts.onSave(out,found)}
   });
   /* The map is torn down a moment later, so a zoom that is still moving can finish. */
   function close(){closed=true;document.documentElement.style.overflow='';dlg.close();dlg.remove();setTimeout(()=>map.remove(),600)}
@@ -383,6 +491,15 @@ function open(opts){
   redraw();paint();
   if(!back&&opts.address)search(opts.address);
 }
+
+/* Contour lines painted on a picture. */
+async function paintHills(g,b,res){
+  const c=await window.BoxeGround.contours([unmerc(b[0],b[1]),unmerc(b[2],b[3])],130);
+  c.lines.forEach(l=>{const major=l.z%(c.step*5)===0;g.strokeStyle='#FFF3C4';g.globalAlpha=major?.95:.6;g.lineWidth=major?3.5:1.8;g.beginPath();
+    l.segs.forEach(q=>q.forEach((p,i)=>{const m=merc(p[0],p[1]),x=(m[0]-b[0])/res,y=(b[3]-m[1])/res;i?g.lineTo(x,y):g.moveTo(x,y)}));g.stroke();g.globalAlpha=1;
+    if(major||c.lines.length<5){const p=l.segs[Math.floor(l.segs.length/2)][0],m=merc(p[0],p[1]);g.font='700 20px "Archivo Narrow",Arial,sans-serif';g.textAlign='center';g.fillStyle='#1F241C';g.fillText(l.z+' ft',(m[0]-b[0])/res+1.5,(b[3]-m[1])/res+1.5);g.fillStyle='#FFF3C4';g.fillText(l.z+' ft',(m[0]-b[0])/res,(b[3]-m[1])/res)}});
+}
+const unmerc=(x,y)=>[(2*Math.atan(Math.exp(y/R))-Math.PI/2)*180/Math.PI,x/R*180/Math.PI];
 
 /* ---- the picture that goes to Drive with the request ---- */
 let last={key:'',cv:null};
@@ -402,17 +519,19 @@ async function drawMap(shapes,lot){
   g.drawImage(im,0,0,W,H);URL.revokeObjectURL(src);
   const px=p=>{const m=merc(p[0],p[1]);return [(m[0]-b[0])/res,(b[3]-m[1])/res]};
   g.lineJoin='round';
+  if(shapes.some(s=>/^(trail|creek|wall)$/.test(s.tool)))await paintHills(g,b,res).catch(()=>{});
   if(lot){const line=(w,c,d)=>{g.beginPath();lot.map(px).forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.setLineDash(d);g.lineWidth=w;g.strokeStyle=c;g.stroke()};line(7,'rgba(31,36,28,.6)',[]);line(3,'#FFFFFF',[16,12]);g.setLineDash([])}
   shapes.forEach(s=>{
     const t=TOOLS[s.tool],q=s.pts.map(px);
-    if(t.unit==='pin'){g.beginPath();g.arc(q[0][0],q[0][1],15,0,7);g.fillStyle=s.remove?'#D2602F':t.color;g.fill();g.lineWidth=4;g.strokeStyle='#1F241C';g.stroke();return}
+    if(t.unit==='pin'){g.beginPath();g.arc(q[0][0],q[0][1],15,0,7);g.fillStyle=s.remove?'#D2602F':t.color;/* trees and the coop spot */g.fill();g.lineWidth=4;g.strokeStyle='#1F241C';g.stroke();return}
     g.beginPath();q.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));
     if(t.unit==='area'){g.closePath();g.globalAlpha=.28;g.fillStyle=t.color;g.fill();g.globalAlpha=1}
     g.lineWidth=9;g.strokeStyle='#1F241C';g.stroke();g.lineWidth=5;g.strokeStyle=t.color;g.stroke();
+    if(s.tool==='trail'&&s.e&&s.e.bad)s.e.bad.forEach(l=>{g.beginPath();l.map(px).forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.lineWidth=6;g.strokeStyle='#FF5A1F';g.stroke()});
   });
   g.textAlign='center';g.textBaseline='middle';g.font='700 24px "Archivo Narrow",Arial,sans-serif';
   shapes.forEach((s,i)=>{
-    const u=TOOLS[s.tool].unit,q=s.pts.map(px),c=u==='area'?[q.reduce((a,p)=>a+p[0],0)/q.length,q.reduce((a,p)=>a+p[1],0)/q.length]:u==='line'?q[Math.floor((q.length-1)/2)]:[q[0][0],q[0][1]-34];
+    const u=TOOLS[s.tool].unit,q=s.pts.map(px),c=u==='area'?[q.reduce((a,p)=>a+p[0],0)/q.length,q.reduce((a,p)=>a+p[1],0)/q.length]:u==='line'?[0,1].map(k=>(q[Math.floor(q.length/2)-1][k]+q[Math.floor(q.length/2)][k])/2):[q[0][0],q[0][1]-34];
     g.fillStyle='#1F241C';g.beginPath();g.arc(c[0],c[1],19,0,7);g.fill();g.fillStyle='#FFFFFF';g.fillText(i+1,c[0],c[1]+1);
   });
   /* scale bar in true ground feet */
@@ -457,7 +576,7 @@ async function plan(o){
   const cw=(mw-70)/2,rx=M+cw+70,max=gardens.length?9:14;let ly=y,ry=y;
   text('On the plan',M,ly,'700 42px '+A);ly+=16;
   const trees=o.shapes.filter(s=>s.tool==='tree'),list=o.shapes.map((s,i)=>[i+1,s]).filter(x=>x[1].tool!=='tree');
-  const rows=list.map(([n,s])=>[String(n),s.g?GARDENS[s.g].label+(s.path?' with a path':''):TOOLS[s.tool].label,sizeText(s)]);
+  const rows=list.map(([n,s])=>[String(n),s.g?GARDENS[s.g].label+(s.path?' with a path':''):TOOLS[s.tool].label+(choiceText(s)?', '+choiceText(s):''),sizeText(s)]);
   if(trees.length){const cut=trees.filter(t=>t.remove).length;rows.push(['',trees.length+(trees.length>1?' trees marked':' tree marked'),cut?cut+' to remove':'keep'])}
   const shown=rows.length>max?rows.slice(0,max-1).concat([['','and '+(rows.length-max+1)+' more','']]):rows;
   shown.forEach(x=>{ly+=44;text(x[0],M,ly,'700 30px '+A,rust);text(x[1],M+44,ly,'32px '+A,ink,'left',cw-250);text(x[2],M+cw,ly,'32px '+A,ink,'right');g.fillStyle='#B9B6A6';g.fillRect(M,ly+13,cw,2)});
@@ -481,6 +600,6 @@ async function plan(o){
 }
 /* Short text for the request email, and the corner points for the site plan tools. */
 function describe(shapes){return shapes.map((s,i)=>(i+1)+' '+nameOf(s)+' ('+sizeText(s)+')').join('; ')}
-function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.path?{path:1}:{}),...(s.field?{field:1}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
-window.BoxeYard={open,picture,plan,lotText,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup,lotAt}};
+function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.o&&Object.keys(s.o).length?{o:s.o}:{}),...(s.path?{path:1}:{}),...(s.field?{field:1}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
+window.BoxeYard={open,allGround,groundText,TOOLS,picture,plan,lotText,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup,lotAt}};
 })();

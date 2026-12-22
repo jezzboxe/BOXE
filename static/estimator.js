@@ -69,6 +69,49 @@ function ratePrice(k,areas,pathFt,field){
   const cost=k==='beds'?i=>sum(areas.map(a=>stepCost(BED.steps,a,i)))+(pathFt||0)*BED.path[i]:k==='conversion'?i=>meadowCost(Math.max(0,sum(areas)-(field||0)),field||0,i):RATE[k]?i=>sum(areas)*RATE[k][i]:null;
   return cost?{low:r50(Math.max(MIN_INSTALL,cost(0))),high:r50(Math.max(MIN_INSTALL,cost(1)))}:null;
 }
+/* Building jobs, priced one line (or outline) at a time: n = ft or sq ft, o = the choices, steep = share on a steep hillside.
+   Each returns [low, high], or null when it has to be priced by hand. The form and the map both use these. */
+const FENCE={privacy:[30,50],shadowbox:[35,55],picket:[22,38],rail:[15,28],wire:[8,18],unsure:[15,50]};
+const BRUSH={light:[500,900],medium:[1500,3000],heavy:[4000,8000]};
+const VISIT={small:[40,60],medium:[60,110],large:[120,250]};
+const lawnSize=sq=>sq<=8000?'small':sq<=21780?'medium':'large';
+const LINE={
+  fence(l){
+    const o=l.o,R=FENCE[o.style]||FENCE.unsure,tall=o.height==='8'?1.25:o.height==='4'&&(o.style==='privacy'||o.style==='shadowbox')?0.8:1,g=num(o.gates),out=o.remove==='yes';
+    return [l.n*R[0]*tall+g*250+(out?l.n*3:0),l.n*R[1]*tall+g*600+(out?l.n*7:0)];
+  },
+  trail(l){
+    const st=l.steep!==undefined?l.steep:l.o.terrain==='steep'?1:0,gr=l.o.surface==='gravel';
+    return [l.n*(st*15+(1-st)*6+(gr?6:0)),l.n*(st*25+(1-st)*12+(gr?12:0))];
+  },
+  deck(l){
+    const R={pt:[35,50],composite:[50,75]}[l.o.material]||[35,75],up=l.o.height==='raised',out=l.o.remove==='yes';
+    return [l.n*R[0]+(up?800:0)+(out?l.n*3:0),l.n*R[1]+(up?2500:0)+(out?l.n*6:0)];
+  },
+  invasive(l){const R=BRUSH[l.o.density];return R?[l.n/43560*R[0],l.n/43560*R[1]]:null},
+  stone(l){
+    if(l.tool==='creek')return [l.n*65,l.n*120];
+    if(l.tool==='wall')return l.o.tall==='4'?null:[l.n*num(l.o.tall||2)*45,l.n*num(l.o.tall||2)*75];
+    if(l.o.kind==='fire')return l.n<=80?[800,1500]:l.n<=200?[1500,3000]:[3000,6000];
+    return [Math.max(1500,l.n*22),Math.max(3000,l.n*42)];
+  },
+  pressure:l=>l.tool==='drive'?[l.n*.20,l.n*.30]:[l.n*.40,l.n*.60],
+  remodel:l=>[Math.max(20000,l.n*180),Math.max(45000,l.n*300)]
+};
+const LINE_MIN={fence:MIN_INSTALL,trail:MIN_INSTALL,invasive:MIN_INSTALL,stone:MIN_INSTALL,pressure:MIN_PW};
+const isJob=k=>k==='mowing'||!!LINE[k];
+function mowPrice(size,freq){const V=VISIT[size];if(freq==='once')return {low:r50(V[0]*1.5),high:r50(V[1]*2)};const n=freq==='biweekly'?15:28;return {low:r50(V[0]*n),high:r50(V[1]*n)}}
+function jobPrice(k,lines){
+  if(k==='mowing')return mowPrice(lawnSize(sum(lines.map(l=>l.n))),(lines.find(l=>l.o.freq)||{o:{}}).o.freq);
+  const got=lines.map(LINE[k]),ok=got.filter(Boolean),m=LINE_MIN[k]||0;if(!ok.length)return null;
+  return {low:r50(Math.max(m,sum(ok.map(g=>g[0])))),high:r50(Math.max(m,sum(ok.map(g=>g[1])))),part:ok.length<got.length};
+}
+/* The drawn lines for a job, or one line made from what they typed. */
+const FIELDS={fence:['style','height','gates','remove'],trail:['terrain','surface'],deck:['material','height','remove'],invasive:['density']};
+function linesOf(k,x){
+  if(x.mapped&&x.lines)return x.lines;
+  const o={};FIELDS[k].forEach(f=>{if(x[f])o[f]=x[f]});return [{tool:k,n:num(x.size)*(k==='invasive'?43560:1),o}];
+}
 /* Exact drawn areas when there is a drawing, or the typed size. */
 const drawn=x=>x.mapped&&x.areas?x.areas:[num(x.size)];
 /* What the form knows about the beds: drawn ones separately, or one typed size. */
@@ -283,10 +326,21 @@ function jobFields(k){
   return h+'</div>';
 }
 /* Draw my yard: an optional map (yard-map.js, loaded on the first tap). Drawn sizes fill in the matching questions. */
-const YARD_TOOL={conversion:'lawn',beds:'bed',rain:'wet',stone:'stone',deck:'deck',foodforest:'food',invasive:'brush',fence:'fence',trail:'trail'};
+const TOOL_TYPE={lawn:'conversion',bed:'beds',wet:'rain',food:'foodforest',stone:'stone',creek:'stone',wall:'stone',deck:'deck',fence:'fence',trail:'trail',brush:'invasive',drive:'pressure',washdeck:'pressure',mow:'mowing',build:'remodel',coop:'coop'};
+/* What to tick on the first step when somebody draws one of these. */
+const TOOL_PICK={lawn:'lawn',bed:'beds',wet:'wetspot',food:'foodforest',stone:'patio',creek:'creek',wall:'wall',deck:'deck',fence:'fence',trail:'trail',brush:'invasive',drive:'pressure',washdeck:'pressure',mow:'mowing',build:'remodel',coop:'coop'};
+function toolsFor(k){
+  const all=Object.keys(TOOL_TYPE).filter(t=>TOOL_TYPE[t]===k);
+  if(k==='stone'){const p=all.filter(t=>s.picks.includes(TOOL_PICK[t]));return p.length?p:all}
+  if(k==='remodel')return s.picks.includes('remodel')?all:[];
+  return all;
+}
 let yardErr='',yardBusy=false;
-const yardTools=()=>{const t=s.types.map(k=>YARD_TOOL[k]).filter(Boolean);return [...new Set([...t,...(t.length?[]:s.types.length?['lawn','bed']:['lawn','bed','wet','food','stone']),...(s.yard?s.yard.shapes.map(x=>x.tool):[]),'other','tree'])].sort((a,b)=>(a==='tree')-(b==='tree')||(a==='other')-(b==='other'))};
-const yardFits=()=>s.types.some(k=>YARD_TOOL[k]);
+const yardTools=()=>{
+  const t=s.types.flatMap(toolsFor),drawn=s.yard?s.yard.shapes.map(x=>x.tool):[],last=['other','tree'];
+  return [...new Set([...t,...(t.length?[]:s.types.length?['lawn','bed']:['lawn','bed','wet','food','stone','fence','trail']),...drawn].filter(x=>!last.includes(x))),...last];
+};
+const yardFits=()=>s.types.some(k=>toolsFor(k).length);
 /* On the first step: start from the map instead of the list. */
 function yardStart(){
   return '<div class="yardbox"><h4>Rather draw it?</h4><p class="help">Find your home on an aerial photo, outline what you\u2019d like to change, and see rough prices as you go.</p>'+
@@ -297,7 +351,7 @@ function yardBox(){
   const y=s.yard;
   return '<div class="job yardbox"><h4>'+(y?'Your yard drawing':'Draw it on a photo of your yard')+' <span class="opt">(optional)</span></h4>'+
     (y?(y.url?'<img src="'+y.url+'" alt="Your drawing on an aerial photo">':'<p class="help">'+esc(y.text)+'</p>')+'<p class="help">'+(y.address===s.prop.address?'The sizes are filled in below. You can still change them.':'You changed the address after drawing this. If it\u2019s the wrong place, remove it and draw again.')+'</p>'
-      :'<p class="help">Find your home on an aerial photo, outline the areas, and pick a garden for each one. You\u2019ll see sizes and rough prices as you go.</p>')+
+      :'<p class="help">Find your home on an aerial photo and draw the job on it. You\u2019ll see sizes and rough prices as you go.</p>')+
     '<button type="button" class="btn sm'+(y?' ghost':'')+'" id="yardOpen"'+(yardBusy?' disabled':'')+'>'+(yardBusy?'One moment\u2026':y?'Change the drawing':'Draw my yard')+'</button>'+
     (y?' <button type="button" class="btn sm ghost" id="yardDrop">Remove it</button>':'')+
     (yardErr?'<p class="help" role="alert">'+esc(yardErr)+'</p>':'')+'</div>';
@@ -306,20 +360,25 @@ let yardLoad=null;
 function loadYardMap(){
   const js=u=>new Promise((ok,no)=>{const e=document.createElement('script');e.src=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
   const css=u=>new Promise((ok,no)=>{const e=document.createElement('link');e.rel='stylesheet';e.href=u;e.onload=ok;e.onerror=no;document.head.appendChild(e)});
-  if(!yardLoad)yardLoad=Promise.all([css('/vendor/leaflet.css'),css('/yard-map.css'),js('/vendor/leaflet.js')]).then(()=>js('/yard-map.js')).catch(e=>{yardLoad=null;throw e});
+  if(!yardLoad)yardLoad=Promise.all([css('/vendor/leaflet.css'),css('/yard-map.css'),js('/vendor/leaflet.js')]).then(()=>Promise.all([js('/yard-map.js'),js('/yard-ground.js')])).catch(e=>{yardLoad=null;throw e});
   return yardLoad;
 }
 async function openYard(){
   yardErr='';yardBusy=true;render();
   try{await loadYardMap()}catch(e){yardBusy=false;yardErr='The map didn\u2019t load. Try again, or fill in the form instead.';render();return}
   yardBusy=false;render();tk('yard-map-open');
-  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),price:ratePrice,bigBed:BED.full,meadowOver:MEADOW_OVER,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,lot:s.yard&&s.yard.lot,onSave:useYard});
+  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),more:Object.keys(TOOL_TYPE),price:ratePrice,typeOf:t=>TOOL_TYPE[t]||null,isJob,job:jobPrice,perVisit:l=>VISIT[lawnSize(l.n)].map(money).join(' to '),bigBed:BED.full,meadowOver:MEADOW_OVER,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,lot:s.yard&&s.yard.lot,onSave:useYard});
 }
 /* Take sizes that came from a drawing back out. A size the customer typed over stays. */
-function clearYardSizes(){const ff=s.det.foodforest;if(ff&&ff.pkgAuto){if(ff.pkg===ff.pkgAuto)ff.pkg='';delete ff.pkgAuto}Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}if(x.pathFt)x.path='';if(x.field&&x.now==='field')x.now='';delete x.areas;delete x.sunny;delete x.pathFt;delete x.field})}
+function clearYardSizes(){
+  Object.values(s.det).forEach(x=>{
+    if(x.auto)Object.keys(x.auto).forEach(f=>{if(x[f]===x.auto[f])x[f]=''});
+    if(x.ticked)x.surfaces=x.surfaces.filter(v=>!x.ticked.includes(v));
+    delete x.auto;delete x.ticked;delete x.lines;
+  });
+  const ff=s.det.foodforest;if(ff&&ff.pkgAuto){if(ff.pkg===ff.pkgAuto)ff.pkg='';delete ff.pkgAuto}Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}if(x.pathFt)x.path='';if(x.field&&x.now==='field')x.now='';delete x.areas;delete x.sunny;delete x.pathFt;delete x.field})}
 /* Picking a garden can change what the project is: a pollinator garden drawn on the lawn is a planting bed. */
 const GARDEN_PICK={conversion:'lawn',beds:'beds',rain:'raingarden',foodforest:'foodforest'};
-const TOOL_PICK={conversion:'lawn',beds:'beds',rain:'wetspot',stone:'patio',foodforest:'foodforest'};
 function dropYard(){if(s.yard){
   s.yard.added.forEach(id=>togglePick(id,false));s.yard.removed.forEach(id=>togglePick(id,true));
   URL.revokeObjectURL(s.yard.url);s.photos=s.photos.filter(p=>!p.yard)}s.yard=null}
@@ -328,15 +387,17 @@ async function useYard(shapes,extra){
   /* Started from the map, or searched a different house there: use the address it found. */
   if(place&&(place.typed||!s.prop.address.trim())){s.prop.address=place.address;if(place.city)s.prop.city=place.city}
   yardErr='';yardBusy=true;render();
+  await Y.allGround(shapes);
   let blob=null;try{blob=await Y.picture(shapes,[s.prop.address.trim(),s.prop.city.trim()].filter(Boolean).join(', '),lot)}catch(e){}
   yardBusy=false;dropYard();clearYardSizes();
   const fromMap=!s.types.length;
   const tot={},areas={},styles={},paths={ft:0,field:0,sunny:[]},added=[],removed=[],drawnAs={};
-  const typeOfTool=t=>Object.keys(YARD_TOOL).find(k=>YARD_TOOL[k]===t);
+  const lines={};
   shapes.forEach(x=>{
-    const own=typeOfTool(x.tool),k=x.g?Y.GARDENS[x.g].type:own;if(own)drawnAs[own]=1;if(!k)return;
-    /* Nothing picked yet, because they started on the map: the drawing says what the project is. */
-    if(fromMap&&!x.g&&!s.types.includes(k)&&TOOL_PICK[k]){togglePick(TOOL_PICK[k],true);added.push(TOOL_PICK[k])}
+    const own=TOOL_TYPE[x.tool],k=x.g?Y.GARDENS[x.g].type:own;if(own)drawnAs[own]=1;if(!k)return;
+    /* Something new drawn on the map: tick it on the first step too. */
+    if(!x.g&&!s.types.includes(k)){togglePick(TOOL_PICK[x.tool],true);added.push(TOOL_PICK[x.tool])}
+    if(isJob(k))(lines[k]=lines[k]||[]).push({tool:x.tool,n:Math.round(Y.measure(x)),o:{...x.o},steep:x.e&&!x.e.none?x.e.steep:undefined,e:x.e});
     const sq=Y.measure(x);tot[k]=(tot[k]||0)+sq;(areas[k]=areas[k]||[]).push(sq);if(x.path&&k==='beds')paths.ft+=pathFeet(sq);if(x.field&&k==='conversion')paths.field+=sq;if(k==='beds'&&x.g!=='shade')paths.sunny.push(sq);
     if(x.g){(styles[k]=styles[k]||[]).push(Y.GARDENS[x.g].label+' ('+Y.sizeText(x)+')');if(!s.types.includes(k)){togglePick(GARDEN_PICK[k],true);added.push(GARDEN_PICK[k])}}
   });
@@ -349,9 +410,23 @@ async function useYard(shapes,extra){
     if(k==='rain'||k==='conversion')x.areas=areas[k];
     if(k==='beds'){x.areas=areas[k];x.sunny=paths.sunny;if(paths.ft){x.path='yes';x.pathFt=paths.ft}}
   });
+  Object.keys(lines).forEach(k=>{
+    const x=d(k),L1=lines[k],auto=x.auto={},same=f=>{const v=[...new Set(L1.map(l=>l.o[f]||''))];return v.length===1?v[0]:''};
+    const fill=(f,v)=>{if(v&&!x[f]){x[f]=v;auto[f]=v}},tick=v=>{if(!x.surfaces.includes(v)){x.surfaces.push(v);(x.ticked=x.ticked||[]).push(v)}};
+    /* What they chose on the map wins over an earlier answer in the form. */
+    (FIELDS[k]||[]).forEach(f=>{const v=same(f);if(v){x[f]=v;auto[f]=v}});
+    if(FIELDS[k]||k==='stone')x.lines=L1;
+    if(k==='trail'&&!x.terrain){const e=L1.map(l=>l.e).filter(e=>e&&!e.none),n=sum(L1.map(l=>l.n));if(e.length)fill('terrain',sum(L1.map(l=>l.n*(l.steep||0)))/n>=.5?'steep':sum(e.map(v=>v.hill))/e.length>=.08?'rolling':'flat')}
+    if(k==='stone')L1.forEach(l=>tick(l.tool==='stone'?l.o.kind||'patio':l.tool));
+    /* Ticking Patio or fire circle assumes a patio. If they only drew a fire circle, drop the patio. */
+    if(k==='stone'&&L1.some(l=>l.o.kind==='fire')&&!L1.some(l=>l.tool==='stone'&&l.o.kind!=='fire'))x.surfaces=x.surfaces.filter(v=>v!=='patio');
+    if(k==='remodel')tick('addition');
+    if(k==='mowing'){x.lawn=auto.lawn=lawnSize(sum(L1.map(l=>l.n)));const f=(L1.find(l=>l.o.freq)||{o:{}}).o.freq;if(f)x.freq=auto.freq=f}
+    if(k==='pressure'){[['drive','flat','driveway'],['washdeck','deckArea','deck']].forEach(([t,f,v])=>{const n=sum(L1.filter(l=>l.tool===t).map(l=>l.n));if(n){x[f]=auto[f]=String(n);tick(v)}})}
+  });
   if(tot.foodforest){const x=d('foodforest');if(!x.pkg){x.pkg=foodPkg(tot.foodforest);x.pkgAuto=x.pkg}}
   const file=blob&&new File([blob],'yard-drawing.jpg',{type:'image/jpeg'}),url=blob?URL.createObjectURL(blob):'';
-  s.yard={shapes,lot,styles,added,removed,address:s.prop.address,text:Y.describe(shapes),data:Y.data(shapes),url};
+  s.yard={shapes,lot,styles,added,removed,address:s.prop.address,text:Y.describe(shapes),data:Y.data(shapes),ground:shapes.map((x,i)=>[i+1,Y.groundText(x)]).filter(x=>x[1]).map(x=>x[0]+' '+x[1]).join('; '),url};
   if(file)s.photos.unshift({name:file.name,size:file.size,type:file.type,caption:'Yard drawing by the customer',file,url,yard:true});
   tk('yard-map-saved');
   if(step===0)step=1;
@@ -405,9 +480,12 @@ function ballpark(){
       if(big.length&&r&&x.sun!=='shade'){const m=ratePrice('conversion',[sum(big)]);note+='. A seeded meadow would run about '+money(m.low)+' to '+money(m.high)+(b.areas.length>1?' for the biggest part':'')+', if the spot gets sun'}
     }
     else if(k==='rain'&&sz&&ratePrice('rain',drawn(x))){const r=ratePrice('rain',drawn(x));lo=r.low;hi=r.high;note=fmt(sz)+' sq ft';if(x.source==='runoff'||x.source==='lowspot')note+='. Grading or an overflow path can add to this; we check the slope from survey data before we price it.'}
-    else if(k==='invasive'&&sz&&x.density){const R={light:[500,900],medium:[1500,3000],heavy:[4000,8000]}[x.density];per(R[0],R[1],MIN_INSTALL,(sz===1?'acre, ':'acres, ')+x.density)}
-    else if(k==='trail'&&sz){const steep=x.terrain==='steep';per(steep?15:6,steep?25:12,MIN_INSTALL,'ft of trail'+(steep?', hand-built on a slope':''));if(x.surface==='gravel'){add(sz*6,sz*12);note+=', with gravel'}}
-    else if(k==='deck'&&sz){const R={pt:[35,50],composite:[50,75]}[x.material]||[35,75];per(R[0],R[1],0,'sq ft');if(x.height==='raised'){add(800,2500);note+=', raised with stairs'}if(x.remove==='yes'){add(sz*3,sz*6);note+=', old deck removed'}note+='. Railing is priced after we see photos.'}
+    else if(k==='invasive'&&sz&&jobPrice(k,linesOf(k,x))){const p=jobPrice(k,linesOf(k,x));lo=p.low;hi=p.high;note=fmt(sz)+(sz===1?' acre':' acres')+(x.density?', '+x.density:'')}
+    else if(k==='trail'&&sz){
+      const L1=linesOf(k,x),p=jobPrice(k,L1),st=Math.round(sum(L1.map(l=>l.n*(l.steep!==undefined?l.steep:l.o.terrain==='steep'?1:0))));lo=p.low;hi=p.high;
+      note=fmt(sz)+' ft of trail'+(st>=sz*.95?', hand-built on a slope':st>=sz*.05?', about '+fmt(st)+' ft of it hand-built on a slope':'')+(x.surface==='gravel'?', with gravel':'');
+    }
+    else if(k==='deck'&&sz){const p=jobPrice(k,linesOf(k,x));lo=p.low;hi=p.high;note=fmt(sz)+' sq ft'+(x.height==='raised'?', raised with stairs':'')+(x.remove==='yes'?', old deck removed':'')+'. Railing is priced after we see photos.'}
     else if(k==='pressure'&&pick.length){
       const parts=[];
       if(pick.includes('house')){const H={'1':[300,500],'2':[450,800],'3':[650,1100]}[x.stories||'2'];add(H[0],H[1]);parts.push('house')}
@@ -418,11 +496,8 @@ function ballpark(){
       note=parts.join(', ');
     }
     else if(k==='fence'&&sz){
-      const R={privacy:[30,50],shadowbox:[35,55],picket:[22,38],rail:[15,28],wire:[8,18],unsure:[15,50]}[x.style||'unsure'];
-      const tall=x.height==='8'?1.25:x.height==='4'&&(x.style==='privacy'||x.style==='shadowbox')?0.8:1;
-      per(R[0]*tall,R[1]*tall,MIN_INSTALL,'ft of '+(x.style&&x.style!=='unsure'?({privacy:'privacy',shadowbox:'shadowbox',picket:'picket',rail:'split rail or farm',wire:'wire'}[x.style])+' ':'')+'fence');
-      const g=num(x.gates);if(g){add(g*250,g*600);note+=', '+(g>1?'2 or more gates':'1 gate')}
-      if(x.remove==='yes'){add(sz*3,sz*7);note+=', old fence removed'}
+      const p=jobPrice(k,linesOf(k,x)),g=num(x.gates);lo=p.low;hi=p.high;
+      note=fmt(sz)+' ft of '+(x.style&&x.style!=='unsure'?({privacy:'privacy',shadowbox:'shadowbox',picket:'picket',rail:'split rail or farm',wire:'wire'}[x.style])+' ':'')+'fence'+(g?', '+(g>1?'2 or more gates':'1 gate'):'')+(x.remove==='yes'?', old fence removed':'');
     }
     else if(k==='stone'&&(pick.length||x.scale)){
       const sc=x.scale||'medium';
@@ -433,11 +508,14 @@ function ballpark(){
                wall:{small:[2000,4000],medium:[5000,10000],large:[12000,25000]},
                edging:{small:[720,1200],medium:[1200,2500],large:[2500,5000]}};
       const N={creek:'dry creek bed',patio:'patio',fire:'fire circle',steps:'steps',wall:'retaining wall',edging:'stone edging'};
-      const items=pick.length?pick:['creek'];
+      /* Drawn pieces are priced by their real size. Anything only ticked in the form uses the rough size. */
+      const kind=l=>l.tool==='stone'?l.o.kind||'patio':l.tool,dl=(x.lines||[]).filter(l=>pick.includes(kind(l))),dk=[...new Set(dl.map(kind))];
+      const items=(pick.length?pick:['creek']).filter(p=>!dk.includes(p));
       items.forEach(p=>{const r=P[p]&&P[p][sc];if(r)add(r[0],r[1])});
       if(items.length>1){lo*=0.9;hi*=0.9}
-      lo=Math.max(MIN_INSTALL,lo);hi=Math.max(MIN_INSTALL,hi);
-      note=sc+' '+items.map(p=>N[p]).join(', ')+(items.includes('creek')||items.includes('wall')?'. We check the slope and drainage from survey data before the final price.':'');
+      const dp=dl.length?jobPrice(k,dl):null;if(dp){lo+=dp.low;hi+=dp.high}
+      if(items.length||dp){lo=Math.max(MIN_INSTALL,lo);hi=Math.max(MIN_INSTALL,hi)}
+      note=dl.map(l=>fmt(l.n)+(l.tool==='stone'?' sq ft ':' ft ')+N[kind(l)]).concat(items.map(p=>sc+' '+N[p])).join(', ')+(dp&&dp.part||dl.length&&!dp?'. The tall wall is priced separately':'')+(pick.includes('creek')||pick.includes('wall')?'. We check the slope and drainage from survey data before the final price.':'');
     }
     else if(k==='cleanout'&&x.amount){
       const R={truck:[250,500],trailer:[500,1000],big:[1200,3500]}[x.amount];add(R[0],R[1]);
@@ -445,9 +523,9 @@ function ballpark(){
       note={truck:'about a pickup load',trailer:'about a trailer load',big:'several loads'}[x.amount]+(x.kind?', '+({brush:'brush and limbs',junk:'junk and furniture',debris:'building debris',mix:'a mix'}[x.kind]):'')+'. Includes hauling and dump fees.';
     }
     else if(k==='mowing'&&x.lawn){
-      const V={small:[40,60],medium:[60,110],large:[120,250]}[x.lawn];
-      if(x.freq==='once'){lo=V[0]*1.5;hi=V[1]*2;note='one-time mow, '+x.lawn+' lawn. Overgrown grass can run higher.'}
-      else{const n=x.freq==='biweekly'?15:28;lo=V[0]*n;hi=V[1]*n;note=money(V[0])+' to '+money(V[1])+' a visit, about '+n+(x.freq==='biweekly'?' every-other-week':' weekly')+' visits April through October'}
+      const V=VISIT[x.lawn],m=mowPrice(x.lawn,x.freq);lo=m.low;hi=m.high;
+      if(x.freq==='once'){note='one-time mow, '+x.lawn+' lawn. Overgrown grass can run higher.'}
+      else{const n=x.freq==='biweekly'?15:28;note=money(V[0])+' to '+money(V[1])+' a visit, about '+n+(x.freq==='biweekly'?' every-other-week':' weekly')+' visits April through October'}
     }
     else if(k==='coop'&&x.model&&x.model!=='unsure'){
       const C={townie:[3695,'The Townie'],walkin:[6295,'The Walk-In'],homestead:[11595,'The Homestead'],biome:[22995,'The Biome Run']}[x.model];
@@ -486,14 +564,14 @@ function payload(){
   return {
     submitted_at:new Date().toISOString(),source:'BOXE Gardens website',
     projects:s.types.map(k=>{const x=d(k),out={type:k,label:T[k].label,estimator_type:T[k].est};
-      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&f!=='areas'&&f!=='sunny'&&f!=='field'&&f!=='pkgAuto'&&f!=='pathFt'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';if(s.yard&&s.yard.styles[k])ans.garden_picked=s.yard.styles[k].join(', ');
+      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&f!=='areas'&&f!=='sunny'&&f!=='field'&&f!=='pkgAuto'&&f!=='lines'&&f!=='auto'&&f!=='ticked'&&f!=='pathFt'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';if(s.yard&&s.yard.styles[k])ans.garden_picked=s.yard.styles[k].join(', ');
       if(k==='beds'&&num(x.size)>0){const b=bedPlan(x);if(b.big)ans.wood_chips='about '+fmt(b.chips)+' sq ft of walking space';if(b.pathFt)ans.path='yes, about '+b.pathFt+' ft of wood chips, 3 ft wide'}
       if(k==='conversion'&&num(x.size)>0&&fieldSq(x))ans.open_field=fmt(Math.round(Math.min(num(x.size),fieldSq(x))))+' sq ft';
       if(x.surfaces.length)ans[k==='pressure'?'surfaces':'picked']=x.surfaces.slice();
       if(T[k].unit)out.size=num(x.size)>0?{value:num(x.size),unit:T[k].unit}:null;
       out.answers=ans;const b=bp.find(r=>r.type===k);out.ballpark=b&&b.low?{low:b.low,high:b.high,note:b.note}:null;return out}),
     property:{address:s.prop.address.trim(),city:s.prop.city.trim(),zip:s.prop.zip.trim(),property_type:s.prop.kind||null,is_owner:s.prop.owner||null,truck_access:s.access||null,gate_width:s.gate.trim()||null},
-    picked:s.picks.map(id=>OPT[id][1]),description:s.desc.trim(),yard:s.yard?{text:s.yard.text,data:s.yard.data,lot:s.yard.lot}:null,timing:s.timing||null,budget:s.budget||null,cost_share_interest:!!s.costshare,
+    picked:s.picks.map(id=>OPT[id][1]),description:s.desc.trim(),yard:s.yard?{text:s.yard.text,data:s.yard.data,ground:s.yard.ground,lot:s.yard.lot}:null,timing:s.timing||null,budget:s.budget||null,cost_share_interest:!!s.costshare,
     photos:s.photos.map((p,i)=>({field:'photo'+(i+1),filename:p.name,caption:p.caption,bytes:p.size,type:p.type})),
     contact:{name:s.contact.name.trim(),email:s.contact.email.trim(),phone:s.contact.phone.trim(),preferred:s.contact.pref||null,heard_from:s.contact.heard.trim()||null},
     traffic:SRC
@@ -519,13 +597,29 @@ function render(){
 }
 /* The one-page yard plan: a picture they can save, print or share. Made in the browser after the request is sent. */
 let planFile=null,planUrl='';
+let planMade=null;
+/* Draws the plan once per drawing. A second call waits for the same one. */
+function makePlan(p,bp){
+  const yard=s.yard;if(!yard||!window.BoxeYard)return Promise.reject(new Error('no drawing'));
+  const range=r=>r.low===r.high?'About '+money(r.low):money(r.low)+' to '+money(r.high),priced=bp.filter(r=>r.low);
+  const o={shapes:yard.shapes,lot:yard.lot,address:p.property.address+(p.property.city?', '+p.property.city:''),rows:bp.map(r=>[r.label,r.low?range(r):'Let\u2019s talk']),
+    total:priced.length>1?range({low:sum(priced.map(r=>r.low)),high:sum(priced.map(r=>r.high))}):''},key=JSON.stringify([yard.data,o.address,o.rows]);
+  if(!planMade||planMade.key!==key){const job=window.BoxeYard.plan(o);planMade={key,job};job.catch(()=>{planMade=null})}
+  return planMade.job;
+}
+/* A copy for Drive, so the crew sees what the customer has. Never holds up or fails the request. */
+async function filePlan(p){
+  if(!s.yard)return null;if(s.yard.planPhoto)return s.yard.planPhoto;
+  const yard=s.yard;
+  const go=(async()=>{const b=await makePlan(p,ballpark()),url=URL.createObjectURL(b);
+    try{yard.planPhoto={photo:await uploadPhoto({name:'yard-plan.jpg',type:'image/jpeg',size:b.size,file:b,url,caption:'Yard plan the customer can save'}),caption:'Yard plan the customer can save'}}finally{URL.revokeObjectURL(url)}
+    return yard.planPhoto})().catch(()=>null);
+  return Promise.race([go,new Promise(z=>setTimeout(()=>z(null),15000))]);
+}
 async function showPlan(p,bp){
-  const yard=s.yard,priced=bp.filter(r=>r.low),put=h=>{const b=$('#planBox');if(b&&s.yard===yard)b.innerHTML='<h4>Your yard plan</h4>'+h};
-  const range=r=>r.low===r.high?'About '+money(r.low):money(r.low)+' to '+money(r.high);
+  const yard=s.yard,put=h=>{const b=$('#planBox');if(b&&s.yard===yard)b.innerHTML='<h4>Your yard plan</h4>'+h};
   try{
-    const blob=await window.BoxeYard.plan({shapes:yard.shapes,lot:yard.lot,address:p.property.address+(p.property.city?', '+p.property.city:''),
-      rows:bp.map(r=>[r.label,r.low?range(r):'Let\u2019s talk']),
-      total:priced.length>1?range({low:sum(priced.map(r=>r.low)),high:sum(priced.map(r=>r.high))}):''});
+    const blob=await makePlan(p,bp);
     if(s.yard!==yard)return;
     if(planUrl)URL.revokeObjectURL(planUrl);
     planFile=new File([blob],'BOXE yard plan.jpg',{type:'image/jpeg'});planUrl=URL.createObjectURL(blob);
@@ -586,7 +680,7 @@ function summaryText(p){
   });
   if(p.description)out.push('Description: '+p.description,'');
   /* Drawing corners are [latitude, longitude], for the site plan tools. */
-  if(p.yard)out.push('Yard drawing: '+p.yard.text,'Yard drawing points: '+p.yard.data,...(p.yard.lot?['Lot size: about '+window.BoxeYard.lotText(p.yard.lot)+' (county records, approximate)','Lot line points: '+JSON.stringify(p.yard.lot.map(q=>[+q[0].toFixed(6),+q[1].toFixed(6)]))]:[]),'');
+  if(p.yard)out.push('Yard drawing: '+p.yard.text,'Yard drawing points: '+p.yard.data,...(p.yard.ground?['Ground (state lidar): '+p.yard.ground]:[]),...(p.yard.lot?['Lot size: about '+window.BoxeYard.lotText(p.yard.lot)+' (county records, approximate)','Lot line points: '+JSON.stringify(p.yard.lot.map(q=>[+q[0].toFixed(6),+q[1].toFixed(6)]))]:[]),'');
   out.push('Timing: '+(p.timing||'not given'),'Budget: '+(p.budget||'not given'),'Cost-share interest: '+(p.cost_share_interest?'yes':'no'),'Heard about us: '+(c.heard_from||'not given'));
   out.push('Photos: '+p.photos.length);
   const tr=p.traffic||{};out.push('Came from: '+([tr.src,tr.campaign,tr.medium].filter(Boolean).join(' / ')||'no tag')+(tr.referrer?' (linked from '+tr.referrer+')':'')+', started on '+(tr.page||'?'));
@@ -618,6 +712,7 @@ async function uploadPhoto(ph){
 async function send(p){
   const uploadedPhotos=[];
   for(const ph of s.photos)uploadedPhotos.push({photo:await uploadPhoto(ph),caption:ph.caption||''});
+  if(uploadedPhotos.length<10){const plan=await filePlan(p);if(plan)uploadedPhotos.push(plan)}
   const body={
     company_website:'',
     name:p.contact.name,
@@ -649,7 +744,7 @@ form.addEventListener('input',ev=>{
   if(el.dataset.bool){s[el.dataset.bool]=el.checked;return}
   if(el.dataset.cap!==undefined){s.photos[+el.dataset.cap].caption=el.value;return}
   if(el.id==='photoIn')return;
-  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(el.dataset.p==='det.conversion.now')delete d('conversion').field;if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=d(el.dataset.p.split('.')[1]).mapped=false}
+  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(el.dataset.p==='det.conversion.now')delete d('conversion').field;{const m=/^det\.(\w+)\.(\w+)$/.exec(el.dataset.p),x=m&&d(m[1]);if(x&&x.lines&&(FIELDS[m[1]]||[]).includes(m[2]))x.lines.forEach(l=>{l.o[m[2]]=el.value;if(m[2]==='terrain')l.steep=undefined})}if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=d(el.dataset.p.split('.')[1]).mapped=false}
 });
 form.addEventListener('change',ev=>{if(ev.target.id==='photoIn'){addPhotos(ev.target.files);ev.target.value=''}});
 form.addEventListener('submit',async ev=>{
@@ -696,6 +791,6 @@ try{const q=new URLSearchParams(location.search).get('type');if(q)q.split(',').f
 try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_SRC[SRC.src];if(c&&CATS.some(x=>x.k===c))s.open=[c];
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
 render();
-/* The Draw your yard buttons on other pages link here with ?draw=1. */
-try{if(new URLSearchParams(location.search).get('draw'))openYard()}catch(e){}
+/* The Draw your yard buttons on other pages link here with ?draw=1, or ?draw=trail, fence, creek and so on. */
+try{const q=new URLSearchParams(location.search).get('draw');if(q){if(TOOL_PICK[q]){togglePick(TOOL_PICK[q],true);render()}openYard()}}catch(e){}
 })();

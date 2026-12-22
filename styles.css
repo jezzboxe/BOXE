@@ -645,5 +645,7 @@ h1,h2,h3,.home-blog-list a{font-family:'Archivo Narrow',Arial,sans-serif!importa
 .yardbox .btn{min-height:44px;margin-top:6px}
 .yardbox .btn.ghost{background:transparent!important;border-color:var(--ink)!important;color:var(--ink)!important}
 .yardbox+.job{border-top:0}
+.yardbox h4{font-family:'Archivo Narrow',sans-serif;font-size:21px;font-weight:700;margin:12px 0 6px}
+a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
 /* Ballpark table on phones: price under the description, so the text gets the full width. */
 @media(max-width:560px){.bp table,.bp tbody,.bp tr,.bp td{display:block;width:auto}.bp tr{padding:10px 14px;border-top:1px solid var(--line)}.bp td,.bp td.n{padding:0!important;border:0!important;text-align:left!important}.bp td.n{margin-top:4px;font-weight:700}.bp td.n:empty{display:none}.bp .t small{font-weight:400}}

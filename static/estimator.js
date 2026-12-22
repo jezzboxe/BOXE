@@ -91,9 +91,9 @@ const LINE={
   invasive(l){const R=BRUSH[l.o.density];return R?[l.n/43560*R[0],l.n/43560*R[1]]:null},
   stone(l){
     if(l.tool==='creek')return [l.n*65,l.n*120];
-    if(l.tool==='wall')return l.o.tall==='4'?null:[l.n*num(l.o.tall||2)*45,l.n*num(l.o.tall||2)*75];
+    if(l.tool==='wall')return l.o.tall==='4'?null:[l.n*num(l.o.tall||2)*40,l.n*num(l.o.tall||2)*65];
     if(l.o.kind==='fire')return l.n<=80?[800,1500]:l.n<=200?[1500,3000]:[3000,6000];
-    return [Math.max(1500,l.n*22),Math.max(3000,l.n*42)];
+    return [Math.max(1500,l.n*20),Math.max(3000,l.n*40)];
   },
   pressure:l=>l.tool==='drive'?[l.n*.20,l.n*.30]:[l.n*.40,l.n*.60],
   remodel:l=>[Math.max(20000,l.n*180),Math.max(45000,l.n*300)]

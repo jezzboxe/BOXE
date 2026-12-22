@@ -167,19 +167,23 @@ const nice=s=>String(s||'').toLowerCase().replace(/(^|[\s-])([a-z])/g,(m,a,b)=>a
 
 /* ---- the ground under a shape (yard-ground.js). s.e holds the answer, or {none:1} if the service didn't have one. ---- */
 const groundKey=s=>s.pts.map(p=>p[0].toFixed(6)+','+p[1].toFixed(6)).join(' ');
+const wantsWater=s=>s.tool==='wet'||s.tool==='creek'||s.g==='rain';
+const landText=v=>v>=21780?(v/43560).toFixed(1)+' acres':n0(Math.round(v/50)*50)+' sq ft';
 async function measureGround(s){
-  if(s.tool==='tree')return;const k=groundKey(s);if(s.e&&s.e.k===k&&!s.e.none)return;
-  let e;try{e=await window.BoxeGround[TOOLS[s.tool].unit==='line'?'line':'area'](s.pts)}catch(x){e={none:1}}
+  if(s.tool==='tree')return;const k=groundKey(s),wet=wantsWater(s);if(s.e&&s.e.k===k&&!s.e.none&&(!wet||s.e.feeds!==undefined))return;
+  const G=window.BoxeGround,isLine=TOOLS[s.tool].unit==='line';let e;
+  try{e=await G[isLine?'line':'area'](s.pts);if(wet)try{Object.assign(e,G.feeds(await G.water(s.pts,250),s.pts,isLine))}catch(x){}}catch(x){e={none:1}}
   if(groundKey(s)===k)s.e={...e,k};
 }
 /* Fill in any that are missing before sending, but never hold the form up for long. */
 const allGround=shapes=>Promise.race([Promise.all(shapes.map(measureGround)),new Promise(z=>setTimeout(z,6000))]);
 const pc=v=>Math.round(v*100)+'%';
 /* For the crew: what the ground does at each shape. */
+const drains=e=>e.feeds?', '+(e.feedsOpen?'at least ':'about ')+landText(e.feeds)+' of ground drains through it':'';
 function groundText(s){
   const e=s.e;if(!e||e.none||s.tool==='tree')return '';
   return TOOLS[s.tool].unit==='line'?'climbs '+e.up+' ft, drops '+e.down+' ft, average grade '+pc(e.avg)+', steepest '+pc(e.max)+', hillside averages '+pc(e.hill)+(s.tool==='trail'?', '+pc(e.steep)+' of it on steep hillside, '+e.badFt+' ft steeper than 15%':'')
-    :'slopes '+pc(e.slope)+', falls '+e.fall+' ft across, toward the '+e.falls;
+    +drains(e):'slopes '+pc(e.slope)+', falls '+e.fall+' ft across, toward the '+e.falls+drains(e);
 }
 /* For the customer: only when it matters to the job. */
 function groundNote(s){
@@ -195,6 +199,7 @@ function groundNote(s){
   if(s.tool==='deck'&&e.fall>=2.5)return p('The ground falls about '+Math.round(e.fall)+' ft across this spot, so one side would sit higher and may need stairs and a railing.');
   if((s.tool==='stone'||s.tool==='build')&&e.fall>=1.5)return p('The ground falls about '+Math.round(e.fall)+' ft across this spot. Leveling it, or a low wall, can add cost.');
   if(s.tool==='coop')return p(e.fall<=1?'Nice and level. Good spot for a coop.':'The ground falls about '+e.fall+' ft across a coop here, so it would need some leveling.');
+  if(s.g==='rain'&&e.slope<.12&&e.feeds!==undefined)return p(e.feeds<600?'<b>Not much ground drains to this spot.</b> Tap \u201cWater\u201d and try somewhere on a blue line.':(e.feedsOpen?'At least ':'About ')+landText(e.feeds)+' of ground drains to this spot'+(e.feeds>=43560?', which is a lot. We\u2019d plan a safe way for the extra to spill over.':'.'));
   if(s.g==='rain'&&e.slope>=.12)return p('<b>This spot is steep for a rain garden</b> (about '+pc(e.slope)+'). A flatter spot nearby would hold water better.');
   return '';
 }
@@ -210,7 +215,7 @@ const store={
 function open(opts){
   const L=window.L,tools=opts.tools.filter(t=>TOOLS[t]),extra=(opts.more||[]).filter(t=>TOOLS[t]&&!tools.includes(t));
   const addrKey=String(opts.address||'').trim().toLowerCase();
-  let shapes=[],draw=null,sel=-1,placed=false,found=[],pin=null,busy=false,msg='',tileFails=0,confirmClear=false,closed=false,lot=null,lotOn=true,lotAsk=0,place=null,typed=false,moreOn=false,hillsOn=false,hillAsk=0,lastKey='';
+  let shapes=[],draw=null,sel=-1,placed=false,found=[],pin=null,busy=false,msg='',tileFails=0,confirmClear=false,closed=false,lot=null,lotOn=true,lotAsk=0,place=null,typed=false,moreOn=false,hillsOn=false,hillAsk=0,lastKey='',waterOn=!!opts.water,waterAsk=0,wetInfo=null,wetFor='';
   const dlg=document.createElement('dialog');
   dlg.className='ym';dlg.setAttribute('aria-label','Draw my yard');
   dlg.innerHTML='<div class="ym-top"><b>Draw my yard</b><button type="button" class="ym-x" data-a="close" aria-label="Close the map">&times;</button></div>'+
@@ -235,14 +240,14 @@ function open(opts){
   aerial.on('tileunload',e=>{if(e.tile._stop)e.tile._stop.abort()});
   aerial.on('tileerror',()=>{if(++tileFails===3){msg='The aerial photo isn\u2019t loading right now. You can close this and type a size instead.';paint()}});
   aerial.on('tileload',()=>{if(tileFails>=3){msg='';paint()}tileFails=0});
-  const hillLayer=L.layerGroup().addTo(map),lotLayer=L.layerGroup().addTo(map),group=L.layerGroup().addTo(map);
+  const waterLayer=L.layerGroup().addTo(map),hillLayer=L.layerGroup().addTo(map),lotLayer=L.layerGroup().addTo(map),group=L.layerGroup().addTo(map);
 
   /* Property line: a dashed outline of their lot, with a button to hide it. */
   const ctl=L.DomUtil.create('div','ym-ctl',dlg.querySelector('#ymMap')),lotBtn=L.DomUtil.create('button','ym-lot',ctl);lotBtn.type='button';lotBtn.dataset.a='lot';lotBtn.hidden=true;
   L.DomEvent.disableClickPropagation(lotBtn);lotBtn.addEventListener('click',()=>{lotOn=!lotOn;drawLot()});
   /* Hills: contour lines for whatever part of the map is showing. */
   const hillBtn=L.DomUtil.create('button','ym-hill',ctl);hillBtn.type='button';hillBtn.hidden=true;L.DomEvent.disableClickPropagation(hillBtn);
-  const hillName=t=>{hillBtn.textContent=t||(hillsOn?'Hide hills':'Show hills');hillBtn.setAttribute('aria-pressed',hillsOn)};hillName();
+  const hillName=t=>{hillBtn.textContent=t||'Hills';hillBtn.setAttribute('aria-pressed',hillsOn)};hillName();
   hillBtn.addEventListener('click',()=>{hillsOn=!hillsOn;drawHills()});
   async function drawHills(){
     const ask=++hillAsk;if(!hillsOn){hillLayer.clearLayers();hillName();return}
@@ -258,16 +263,48 @@ function open(opts){
       if(major||c.lines.length<5){const m=l.segs[Math.floor(l.segs.length/2)][0];L.marker(m,{interactive:false,keyboard:false,icon:L.divIcon({className:'ym-elev',iconSize:null,html:'<span>'+l.z+' ft</span>'})}).addTo(hillLayer)}
     });
   }
+  /* Water: blue lines where rain runs, blue patches where it sits. Worked out once for the lot, or for the view if there's no lot. */
+  const wetBtn=L.DomUtil.create('button','ym-hill ym-wetbtn',ctl);wetBtn.type='button';wetBtn.hidden=true;L.DomEvent.disableClickPropagation(wetBtn);
+  const wetName=t=>{wetBtn.textContent=t||'Water';wetBtn.setAttribute('aria-pressed',waterOn)};wetName();
+  wetBtn.addEventListener('click',()=>{waterOn=!waterOn;if(waterOn&&sel>=0&&!draw){sel=-1;redraw()}drawWater()});
+  async function drawWater(){
+    const ask=++waterAsk;if(!waterOn){waterLayer.clearLayers();wetInfo=null;wetFor='';wetName();if(!draw)paint();return}
+    if(!lot&&map.getZoom()<16){waterOn=false;wetName('Zoom in for water');return}
+    const v=map.getBounds(),ring=lot||[[v.getSouth(),v.getWest()],[v.getSouth(),v.getEast()],[v.getNorth(),v.getEast()],[v.getNorth(),v.getWest()]],key=JSON.stringify(ring);
+    if(key===wetFor&&wetInfo)return;wetName('Tracing water\u2026');
+    let w=null;try{const r=await window.BoxeGround.water(ring,250);w={r,ring,...window.BoxeGround.advise(r,ring,pin)}}catch(e){}
+    if(closed||ask!==waterAsk)return;waterLayer.clearLayers();
+    if(!w){waterOn=false;wetInfo=null;wetName('Water not available');if(!draw)paint();return}
+    wetInfo=w;wetFor=key;wetName();
+    L.imageOverlay(pondPicture(w.r),[unmerc(w.r.b[0],w.r.b[1]),unmerc(w.r.b[2],w.r.b[3])],{interactive:false}).addTo(waterLayer);
+    streams(w.r,ring,w.min).forEach(q=>{
+      L.polyline(q.pts,{color:'#0B3D66',weight:4+q.size*1.4,opacity:.55,interactive:false,smoothFactor:0}).addTo(waterLayer);
+      L.polyline(q.pts,{color:'#40C4FF',weight:2+q.size*1.4,interactive:false,smoothFactor:0}).addTo(waterLayer);
+      L.polyline(q.pts,{color:'#FFFFFF',weight:1.6,opacity:.9,dashArray:'3 15',className:'ym-flow',interactive:false,smoothFactor:0}).addTo(waterLayer);
+    });
+    if(!draw)paint();
+  }
+  function waterPanel(){
+    if(!waterOn)return '';if(!wetInfo)return '<p class="ym-p">Tracing where rain runs\u2026</p>';
+    const w=wetInfo,here=lot?'your lot':'this area',deep=w.ponds.length?Math.max(...w.ponds.map(p=>p.deep)):0;
+    return '<div class="ym-wet"><p class="ym-h">Where the water goes</p><p class="ym-p">'+
+      (w.most<w.min?'Rain mostly spreads out here instead of running in one place.':'Blue lines show where rain runs across '+here+'. The busiest one carries water from '+(w.open?'at least ':'about ')+landText(w.most)+' of ground.')+
+      (w.ponds.length?' Blue patches are low spots where it may sit.':'')+'</p>'+
+      (deep>=3?'<p class="ym-p"><b>One low spot is about '+Math.round(deep)+' ft deep.</b> Around here that can be a sinkhole, so we\u2019d look at it before anyone digs.</p>':'')+
+      (w.byHouse?'<p class="ym-p">The ground seems to lead water toward the house. Worth a look next time it rains hard.</p>':'')+
+      (w.spot||w.creek?'<div class="ym-tools">'+(w.spot?btn('sugrain','Put a rain garden here','chip'):'')+(w.creek?btn('sugcreek','Run a dry creek here','chip'):'')+'</div>':'')+
+      '<p class="ym-fine">This is worked out from the shape of the bare ground. It can\u2019t see gutters, drains, pipes or buildings, so trust what you see when it rains.</p></div>';
+  }
   function drawLot(){
     lotLayer.clearLayers();lotBtn.hidden=!lot;if(!lot)return;
-    lotBtn.textContent=lotOn?'Hide property line':'Show property line';lotBtn.setAttribute('aria-pressed',lotOn);
+    lotBtn.textContent='Lot line';lotBtn.setAttribute('aria-pressed',lotOn);
     if(!lotOn)return;
     L.polygon(lot,{color:'#1F241C',weight:5,opacity:.6,fill:false,interactive:false}).addTo(lotLayer);
     L.polygon(lot,{color:'#FFFFFF',weight:2.5,dashArray:'9 7',fill:false,interactive:false}).addTo(lotLayer);
   }
   async function findLot(lat,lng,fit){
     const ask=++lotAsk,l=await lotAt(lat,lng);if(closed||ask!==lotAsk)return;
-    lot=l;drawLot();
+    lot=l;drawLot();if(placed&&waterOn)drawWater();
     if(lot&&fit&&!placed){const z=map.getBoundsZoom(L.latLngBounds(lot).pad(.12));map.setView(z>=17?L.latLngBounds(lot).getCenter():[lat,lng],Math.max(17,Math.min(20,z)),{animate:false})}
     save();paint();
   }
@@ -308,7 +345,7 @@ function open(opts){
   }
   async function readGround(s){
     if(s.tool==='tree')return;const k=s.e&&s.e.k;await measureGround(s);if(closed||!shapes.includes(s))return;
-    if(!s.e||s.e.k!==k){save();if(shapes[sel]===s)redraw();if(!draw)paint()}
+    if(!s.e||s.e.k!==k||wantsWater(s)){save();if(shapes[sel]===s)redraw();if(!draw)paint()}
   }
   /* Bigger planted beds: say what changes, and offer a path. */
   const tooBig=s=>s.g&&s.g!=='meadow'&&!price(GARDENS[s.g].type,[measure(s)]);
@@ -417,7 +454,7 @@ function open(opts){
     if(closed)return;
     const wasCards=sheet.querySelector('.ym-cards'),slid=wasCards?wasCards.scrollLeft:0,down=sheet.scrollTop;
     const note=msg?'<p class="ym-msg" role="alert">'+esc(msg)+'</p>':'';
-    const key=placed+'|'+(draw?draw.tool:'')+'|'+sel,same=key===lastKey;lastKey=key;hillBtn.hidden=!placed;
+    const key=placed+'|'+(draw?draw.tool:'')+'|'+sel,same=key===lastKey;lastKey=key;hillBtn.hidden=wetBtn.hidden=!placed;
     let h;
     if(!placed){
       const cur=dlg.querySelector('#ymQ'),val=q!==undefined?q:cur?cur.value:(opts.address||'');
@@ -439,7 +476,7 @@ function open(opts){
         '<div class="ym-row end stick">'+btn('del','Delete','ghost')+(s.tool==='tree'?btn('cut',s.remove?'Keep this tree':'Remove this tree','ghost'):'')+btn('ok',(CAN_PICK.includes(s.tool)&&!s.g)||(CHOICES[s.tool]&&!(s.o||{})[CHOICES[s.tool][0].f])?'Not sure yet':'Looks good')+'</div>';
     }else{
       const sum=together();
-      h='<p class="ym-h">'+(shapes.length?'2. Add another, or finish up':'2. What do you want to draw?')+'</p><div class="ym-tools">'+
+      h=waterPanel()+'<p class="ym-h">'+(shapes.length?'2. Add another, or finish up':'2. What do you want to draw?')+'</p><div class="ym-tools">'+
         (moreOn?tools.concat(extra):tools).map(k=>btn('tool','<i style="background:'+TOOLS[k].color+'"></i>'+esc(TOOLS[k].label),'chip','data-t="'+k+'"')).join('')+(extra.length&&!moreOn?btn('more','More\u2026','chip'):'')+'</div>'+note+
         (shapes.length?'<div class="ym-list two">'+shapes.map((s,i)=>btn('pick','<span>'+esc(nameOf(s))+'</span><span>'+esc(sizeText(s))+'</span>','line','data-i="'+i+'"')).join('')+'</div>':'')+
         (sum?'<p class="ym-sum">So far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'Areas marked \u201cLet\u2019s talk\u201d aren\u2019t in this total. ':'')+FINE+'</p>':'')+
@@ -457,9 +494,10 @@ function open(opts){
     if(a==='close')close();
     else if(a==='hit')goTo(found[+b.dataset.i]);
     else if(a==='locate')locate();
-    else if(a==='place'){placed=true;msg='';const c=map.getCenter();if(!pin||!map.getBounds().contains(pin)){place=null;findLot(c.lat,c.lng)}if(map.getZoom()<17)map.setZoom(18);save();redraw();paint()}
+    else if(a==='place'){placed=true;msg='';const c=map.getCenter();if(!pin||!map.getBounds().contains(pin)){place=null;pin=null;findLot(c.lat,c.lng)}else if(waterOn)drawWater();if(map.getZoom()<17)map.setZoom(18);save();redraw();paint()}
     else if(a==='back'){placed=false;msg='';redraw();paint()}
     else if(a==='more'){moreOn=true;paint()}
+    else if(a==='sugrain'||a==='sugcreek'){const rain=a==='sugrain',from=rain?wetInfo.spot:wetInfo.creek;shapes.push({tool:rain?'wet':'creek',...(rain?{g:'rain'}:{}),pts:from.pts.map(p=>[p[0],p[1]])});sel=shapes.length-1;msg='';save();redraw();paint();show([shapes[sel]]);readGround(shapes[sel])}
     else if(a==='opt'){const x=shapes[sel],f=b.dataset.f,v=b.dataset.v;x.o=x.o||{};if(x.o[f]===v)delete x.o[f];else x.o[f]=v;save();paint();const again=sheet.querySelector('[data-f="'+f+'"][data-v="'+v+'"]');if(again)again.focus({preventScroll:true})}
     else if(a==='tool'){draw={tool:b.dataset.t,pts:[]};sel=-1;msg='';redraw();paint();if(/^(trail|creek|wall)$/.test(draw.tool)&&!hillsOn){hillsOn=true;drawHills()}}
     else if(a==='undo'){
@@ -470,7 +508,7 @@ function open(opts){
     else if(a==='pick'){sel=+b.dataset.i;const s=shapes[sel];if(TOOLS[s.tool].unit==='pin')map.panTo(s.pts[0]);else map.fitBounds(L.latLngBounds(s.pts).pad(.4),{maxZoom:21});redraw();paint()}
     else if(a==='ok'){sel=-1;msg='';redraw();paint();show(shapes)}
     else if(a==='del'){shapes.splice(sel,1);sel=-1;msg='';save();redraw();paint()}
-    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;if(x.g!=='meadow')delete x.field;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true});if(isBig(x)||isField(x)||tooBig(x))sheet.scrollTop=sheet.scrollHeight}
+    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;if(x.g!=='meadow')delete x.field;save();paint();if(x.g==='rain')readGround(x);const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true});if(isBig(x)||isField(x)||tooBig(x))sheet.scrollTop=sheet.scrollHeight}
     else if(a==='path'||a==='field'){const x=shapes[sel];if(x[a])delete x[a];else x[a]=true;save();paint();const again=sheet.querySelector('[data-a='+a+']');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}
@@ -488,10 +526,26 @@ function open(opts){
     if(back.view)map.setView([back.view[0],back.view[1]],back.view[2]);else map.fitBounds(L.latLngBounds(shapes.flatMap(s=>s.pts)).pad(.4),{maxZoom:20});
   }
   if(back){place=mine&&mine.place||null;lot=opts.lot||mine&&mine.lot||null;if(lot)drawLot();else if(shapes.length)findLot(shapes[0].pts[0][0],shapes[0].pts[0][1])}
-  redraw();paint();
+  redraw();paint();if(back&&waterOn&&lot)drawWater();
   if(!back&&opts.address)search(opts.address);
 }
 
+/* Low spots as a small see-through picture, one pixel per cell. */
+function pondPicture(r){
+  const c=document.createElement('canvas');c.width=r.w;c.height=r.h;const g=c.getContext('2d'),d=g.createImageData(r.w,r.h);
+  r.ponds.forEach(p=>p.cells.forEach(k=>{d.data.set([41,121,255,Math.min(190,90+r.deep(k)*80)],k*4)}));g.putImageData(d,0,0);return c.toDataURL();
+}
+/* The stream pieces on or near a lot. */
+function streams(r,ring,min){
+  const la=ring.map(p=>p[0]),ln=ring.map(p=>p[1]),k=110/FT/R*180/Math.PI,b=[Math.min(...la)-k,Math.min(...ln)-k*1.3,Math.max(...la)+k,Math.max(...ln)+k*1.3];
+  return r.runs(min).filter(q=>q.pts.length>1&&q.pts.some(p=>p[0]>b[0]&&p[0]<b[2]&&p[1]>b[1]&&p[1]<b[3]));
+}
+async function paintWater(g,b,res,ring){
+  const r=await window.BoxeGround.water(ring,250),px=p=>{const m=merc(p[0],p[1]);return [(m[0]-b[0])/res,(b[3]-m[1])/res]},min=window.BoxeGround.advise(r,ring).min;
+  const im=new Image();await new Promise(ok=>{im.onload=im.onerror=ok;im.src=pondPicture(r)});
+  g.drawImage(im,(r.b[0]-b[0])/res,(b[3]-r.b[3])/res,(r.b[2]-r.b[0])/res,(r.b[3]-r.b[1])/res);g.lineCap='round';
+  streams(r,ring,min).forEach(q=>[['rgba(11,61,102,.6)',6],['#40C4FF',3]].forEach(([c,w])=>{g.beginPath();q.pts.map(px).forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.strokeStyle=c;g.lineWidth=w+q.size*1.8;g.stroke()}));
+}
 /* Contour lines painted on a picture. */
 async function paintHills(g,b,res){
   const c=await window.BoxeGround.contours([unmerc(b[0],b[1]),unmerc(b[2],b[3])],130);
@@ -520,6 +574,7 @@ async function drawMap(shapes,lot){
   const px=p=>{const m=merc(p[0],p[1]);return [(m[0]-b[0])/res,(b[3]-m[1])/res]};
   g.lineJoin='round';
   if(shapes.some(s=>/^(trail|creek|wall)$/.test(s.tool)))await paintHills(g,b,res).catch(()=>{});
+  if(shapes.some(wantsWater))await paintWater(g,b,res,lot||[unmerc(b[0],b[1]),unmerc(b[2],b[1]),unmerc(b[2],b[3]),unmerc(b[0],b[3])]).catch(()=>{});
   if(lot){const line=(w,c,d)=>{g.beginPath();lot.map(px).forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath();g.setLineDash(d);g.lineWidth=w;g.strokeStyle=c;g.stroke()};line(7,'rgba(31,36,28,.6)',[]);line(3,'#FFFFFF',[16,12]);g.setLineDash([])}
   shapes.forEach(s=>{
     const t=TOOLS[s.tool],q=s.pts.map(px);
@@ -543,7 +598,7 @@ async function drawMap(shapes,lot){
 const toJpeg=async(cv,max)=>{for(const q of [.88,.75,.6,.45]){const o=await new Promise(z=>cv.toBlob(z,'image/jpeg',q));if(o&&o.size<max)return o}throw new Error('photo')};
 async function picture(shapes,address,lot){
   const map=await drawMap(shapes,lot),W=map.width,H=map.height,cols=2,lh=34;
-  const rows=shapes.map((s,i)=>(i+1)+'  '+nameOf(s)+': '+sizeText(s));if(lot)rows.push('Dashed line: property line, approximate ('+lotText(lot)+')');
+  const rows=shapes.map((s,i)=>(i+1)+'  '+nameOf(s)+': '+sizeText(s));if(shapes.some(wantsWater))rows.push('Blue lines: where rain runs, from lidar');if(lot)rows.push('Dashed line: property line, approximate ('+lotText(lot)+')');
   const cv=document.createElement('canvas');cv.width=W;cv.height=H+70+Math.ceil(rows.length/cols)*lh;const g=cv.getContext('2d');
   g.fillStyle='#FBF8F0';g.fillRect(0,0,cv.width,cv.height);g.drawImage(map,0,0);g.textBaseline='middle';
   g.textAlign='left';g.fillStyle='#1F241C';g.font='700 28px "Archivo Narrow",Arial,sans-serif';g.fillText('Drawn by the customer: '+address,24,H+30);

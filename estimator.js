@@ -363,11 +363,11 @@ function loadYardMap(){
   if(!yardLoad)yardLoad=Promise.all([css('vendor/leaflet.css'),css('yard-map.css'),js('vendor/leaflet.js')]).then(()=>Promise.all([js('yard-map.js'),js('yard-ground.js')])).catch(e=>{yardLoad=null;throw e});
   return yardLoad;
 }
-async function openYard(){
+async function openYard(water){
   yardErr='';yardBusy=true;render();
   try{await loadYardMap()}catch(e){yardBusy=false;yardErr='The map didn\u2019t load. Try again, or fill in the form instead.';render();return}
   yardBusy=false;render();tk('yard-map-open');
-  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),more:Object.keys(TOOL_TYPE),price:ratePrice,typeOf:t=>TOOL_TYPE[t]||null,isJob,job:jobPrice,perVisit:l=>VISIT[lawnSize(l.n)].map(money).join(' to '),bigBed:BED.full,meadowOver:MEADOW_OVER,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,lot:s.yard&&s.yard.lot,onSave:useYard});
+  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),more:Object.keys(TOOL_TYPE),price:ratePrice,typeOf:t=>TOOL_TYPE[t]||null,isJob,job:jobPrice,water:!!water,perVisit:l=>VISIT[lawnSize(l.n)].map(money).join(' to '),bigBed:BED.full,meadowOver:MEADOW_OVER,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,lot:s.yard&&s.yard.lot,onSave:useYard});
 }
 /* Take sizes that came from a drawing back out. A size the customer typed over stays. */
 function clearYardSizes(){
@@ -792,5 +792,5 @@ try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
 render();
 /* The Draw your yard buttons on other pages link here with ?draw=1, or ?draw=trail, fence, creek and so on. */
-try{const q=new URLSearchParams(location.search).get('draw');if(q){if(TOOL_PICK[q]){togglePick(TOOL_PICK[q],true);render()}openYard()}}catch(e){}
+try{const q=new URLSearchParams(location.search).get('draw');if(q){if(q!=='water'&&TOOL_PICK[q]){togglePick(TOOL_PICK[q],true);render()}openYard(q==='water')}}catch(e){}
 })();

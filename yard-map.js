@@ -33,7 +33,7 @@ const GARDENS={
 };
 const CAN_PICK=['lawn','bed','wet','food','other'],FIRST={wet:'rain',food:'food',bed:'pollinator'};
 const gardenOrder=t=>Object.keys(GARDENS).sort((a,b)=>(b===FIRST[t])-(a===FIRST[t]));
-const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase()+(s.path?' with a path':''):'');
+const nameOf=s=>TOOLS[s.tool].label+(s.g?', '+GARDENS[s.g].label.toLowerCase()+(s.path?' with a path':'')+(s.field?' on open field':''):'');
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const n0=n=>Math.round(n).toLocaleString('en-US');
 const rad=d=>d*Math.PI/180;
@@ -173,14 +173,18 @@ function open(opts){
   const price=opts.price||(()=>null);
   const isBig=s=>s.g&&GARDENS[s.g].type==='beds'&&measure(s)>opts.bigBed;
   const pathOf=s=>s.path&&isBig(s)?opts.pathFeet(measure(s)):0;
+  const isField=s=>s.g==='meadow'&&measure(s)>opts.bigField;
+  const fieldOf=s=>s.field&&isField(s)?measure(s):0;
   /* One range for all the picked gardens, added up the way the form does it. */
   function together(){
-    const by={},ft={};shapes.forEach(s=>{if(!s.g)return;const k=GARDENS[s.g].type;(by[k]=by[k]||[]).push(measure(s));ft[k]=(ft[k]||0)+pathOf(s)});
-    const ps=Object.keys(by).map(k=>price(k,by[k],ft[k])).filter(Boolean);
+    const by={},ft={},open={};shapes.forEach(s=>{if(!s.g)return;const k=GARDENS[s.g].type;(by[k]=by[k]||[]).push(measure(s));ft[k]=(ft[k]||0)+pathOf(s);open[k]=(open[k]||0)+fieldOf(s)});
+    const ps=Object.keys(by).map(k=>price(k,by[k],ft[k],open[k])).filter(Boolean);
     return ps.length?{low:ps.reduce((a,p)=>a+p.low,0),high:ps.reduce((a,p)=>a+p.high,0),part:ps.length<Object.keys(by).length}:null;
   }
   /* Bigger planted beds: say what changes, and offer a path. */
   function bigBed(s){
+    if(isField(s))return '<div class="ym-big"><p class="ym-p">Is this mowed lawn, or open ground like a field or pasture? Open ground costs a lot less.</p>'+
+      '<button type="button" class="ym-b chip" data-a="field" aria-pressed="'+!!s.field+'">'+(s.field?'\u2713 Open field or pasture':'It\u2019s open field or pasture')+'</button></div>';
     if(!isBig(s))return '';
     const ft=opts.pathFeet(measure(s));
     return '<div class="ym-big"><p class="ym-p">At this size the plants sit a bit farther apart, with wood chips where you walk.</p>'+
@@ -188,7 +192,7 @@ function open(opts){
   }
   function cards(s){
     return '<p class="ym-p ym-ask">What would you like here?</p><div class="ym-cards" role="group" aria-label="Garden types">'+gardenOrder(s.tool).map(k=>{
-      const g=GARDENS[k],p=price(g.type,[measure(s)],g.type==='beds'&&s.path&&measure(s)>opts.bigBed?opts.pathFeet(measure(s)):0);
+      const g=GARDENS[k],p=price(g.type,[measure(s)],g.type==='beds'&&s.path&&measure(s)>opts.bigBed?opts.pathFeet(measure(s)):0,k==='meadow'&&s.field&&measure(s)>opts.bigField?measure(s):0);
       return '<button type="button" class="ym-card" data-a="garden" data-g="'+k+'" aria-pressed="'+(s.g===k)+'"><img src="images/plans/'+g.img+'" alt="" width="150" height="100"><b>'+esc(g.label)+'</b><small>'+esc(g.sub)+'</small><em>'+(p?money(p):'Packages from $2,400')+'</em></button>';
     }).join('')+'</div>';
   }
@@ -215,7 +219,7 @@ function open(opts){
         const h=L.marker(p,{icon:dot('corner',44),draggable:true,keyboard:false}).addTo(group);
         h.on('drag',()=>{const q=h.getLatLng();s.pts[j]=[q.lat,q.lng];lay.setLatLngs(s.pts);casing.setLatLngs(s.pts);
           tag.getElement().innerHTML='<span>'+esc(sizeText(s))+'</span>'});
-        h.on('dragend',()=>{if(s.path&&measure(s)<=opts.bigBed)delete s.path;save();redraw();paint()});
+        h.on('dragend',()=>{if(s.path&&measure(s)<=opts.bigBed)delete s.path;if(s.field&&!isField(s))delete s.field;save();redraw();paint()});
       });
     });
     if(draw&&draw.pts.length){
@@ -327,8 +331,8 @@ function open(opts){
     else if(a==='pick'){sel=+b.dataset.i;const s=shapes[sel];if(TOOLS[s.tool].unit==='pin')map.panTo(s.pts[0]);else map.fitBounds(L.latLngBounds(s.pts).pad(.4),{maxZoom:21});redraw();paint()}
     else if(a==='ok'){sel=-1;msg='';redraw();paint();show(shapes)}
     else if(a==='del'){shapes.splice(sel,1);sel=-1;msg='';save();redraw();paint()}
-    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true});if(isBig(x))sheet.scrollTop=sheet.scrollHeight}
-    else if(a==='path'){const x=shapes[sel];if(x.path)delete x.path;else x.path=true;save();paint();const again=sheet.querySelector('[data-a=path]');if(again)again.focus({preventScroll:true})}
+    else if(a==='garden'){const x=shapes[sel],k=b.dataset.g;if(x.g===k)delete x.g;else x.g=k;if(!x.g||GARDENS[x.g].type!=='beds')delete x.path;if(x.g!=='meadow')delete x.field;save();paint();const again=sheet.querySelector('[data-g="'+k+'"]');if(again)again.focus({preventScroll:true});if(isBig(x)||isField(x))sheet.scrollTop=sheet.scrollHeight}
+    else if(a==='path'||a==='field'){const x=shapes[sel];if(x[a])delete x[a];else x[a]=true;save();paint();const again=sheet.querySelector('[data-a='+a+']');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}
     else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));close();opts.onSave(out)}
@@ -385,6 +389,6 @@ async function picture(shapes,address){
 }
 /* Short text for the request email, and the corner points for the site plan tools. */
 function describe(shapes){return shapes.map((s,i)=>(i+1)+' '+nameOf(s)+' ('+sizeText(s)+')').join('; ')}
-function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.path?{path:1}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
+function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.path?{path:1}:{}),...(s.field?{field:1}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
 window.BoxeYard={open,picture,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup}};
 })();

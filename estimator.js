@@ -40,6 +40,13 @@ const RATE={rain:[14,22]};
 /* Prices that step down with size: [up to this many sq ft, low, high] for each slice of the area. */
 /* Seeded meadow, including killing the lawn and prepping the soil. The first step ends at a quarter acre. */
 const MEADOW=[[10890,1.30,2.50],[Infinity,0.80,1.25]];
+/* Open field or pasture, per acre: no lawn to kill, room for machines. Never less than $2,500, never more than the lawn price. */
+const FIELD={acre:43560,low:2500,high:7500};
+const meadowCost=(lawn,field,i)=>{
+  const a=field/FIELD.acre,f=i?FIELD.high*Math.max(a,.5):FIELD.low*Math.max(a,1);
+  return (lawn?stepCost(MEADOW,lawn,i):0)+(field?Math.min(stepCost(MEADOW,field,i),f):0);
+};
+const fieldSq=x=>x.mapped&&x.field!==undefined?x.field:x.now==='field'?num(x.size):0;
 /* Planted beds cost less per sq ft as they grow: [up to this many sq ft, low, high]. Each bed is priced on its own.
    To 100: plants 12 to 15 in. apart. Past 100: 15 to 18 in., then 18 to 24 in. past 500, with about a fifth of
    that extra space in wood chips for walking. Worked out from the labor, plant and mulch rates in the estimate skill. */
@@ -48,9 +55,9 @@ const sum=a=>a.reduce((t,v)=>t+v,0);
 const stepCost=(steps,area,i)=>{let t=0,from=0;steps.forEach(([to,...rate])=>{t+=Math.max(0,Math.min(area,to)-from)*rate[i];from=to});return t};
 /* A 3 ft wood chip path with a gentle curve, once across the bed. */
 const pathFeet=area=>area>BED.full?Math.round(1.25*Math.sqrt(area)):0;
-/* areas: a list of sq ft, one per bed. pathFt: total feet of path. */
-function ratePrice(k,areas,pathFt){
-  const cost=k==='beds'?i=>sum(areas.map(a=>stepCost(BED.steps,a,i)))+(pathFt||0)*BED.path[i]:k==='conversion'?i=>stepCost(MEADOW,sum(areas),i):RATE[k]?i=>sum(areas)*RATE[k][i]:null;
+/* areas: a list of sq ft, one per bed. pathFt: total feet of path. field: sq ft of a meadow that is open field. */
+function ratePrice(k,areas,pathFt,field){
+  const cost=k==='beds'?i=>sum(areas.map(a=>stepCost(BED.steps,a,i)))+(pathFt||0)*BED.path[i]:k==='conversion'?i=>meadowCost(Math.max(0,sum(areas)-(field||0)),field||0,i):RATE[k]?i=>sum(areas)*RATE[k][i]:null;
   return cost?{low:r50(Math.max(MIN_INSTALL,cost(0))),high:r50(Math.max(MIN_INSTALL,cost(1)))}:null;
 }
 /* What the form knows about the beds: drawn ones separately, or one typed size. */
@@ -209,7 +216,7 @@ function jobFields(k){
   let h='<div class="job"><h4>'+esc(T[k].label)+'</h4>';
   if(k==='conversion'||k==='beds'||k==='rain'){
     h+=sizeField(k,k==='conversion'?'About how much lawn?':'About how big?');
-    h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset><fieldset><legend>Soil moisture</legend>'+r('moist',WET)+'</fieldset><fieldset><legend>What is there now?</legend>'+r('now',NOW)+'</fieldset>';
+    h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset><fieldset><legend>Soil moisture</legend>'+r('moist',WET)+'</fieldset><fieldset><legend>What is there now?</legend>'+r('now',k==='conversion'?[...NOW,['field','Open field or pasture']]:NOW)+'</fieldset>';
     if(k==='beds')h+='<fieldset><legend>Would you like a wood chip path through it? <span class="opt">(beds over '+BED.full+' sq ft)</span></legend>'+r('path',[['yes','Yes'],['no','No'],['unsure','Not sure']])+'</fieldset>';
     if(k==='rain')h+='<fieldset><legend>Where does the water come from?</legend>'+r('source',[['downspout','A downspout'],['runoff','Runoff from a slope, driveway or street'],['lowspot','A low spot that puddles'],['unsure','Not sure']])+'</fieldset>';
   }else if(k==='invasive'){
@@ -290,10 +297,10 @@ async function openYard(){
   yardErr='';yardBusy=true;render();
   try{await loadYardMap()}catch(e){yardBusy=false;yardErr='The map didn\u2019t load. Try again, or type a size below.';render();return}
   yardBusy=false;render();tk('yard-map-open');
-  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),price:ratePrice,bigBed:BED.full,pathFeet,start:s.yard&&s.yard.shapes,onSave:useYard});
+  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),price:ratePrice,bigBed:BED.full,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,onSave:useYard});
 }
 /* Take sizes that came from a drawing back out. A size the customer typed over stays. */
-function clearYardSizes(){Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}if(x.pathFt)x.path='';delete x.areas;delete x.pathFt})}
+function clearYardSizes(){Object.keys(s.det).forEach(k=>{const x=s.det[k];if(x.mapped){x.size='';x.mapped=false}if(x.pathFt)x.path='';if(x.field&&x.now==='field')x.now='';delete x.areas;delete x.pathFt;delete x.field})}
 /* Picking a garden can change what the project is: a pollinator garden drawn on the lawn is a planting bed. */
 const GARDEN_PICK={conversion:'lawn',beds:'beds',rain:'raingarden',foodforest:'foodforest'};
 function dropYard(){if(s.yard){
@@ -303,17 +310,18 @@ async function useYard(shapes){
   const Y=window.BoxeYard;yardErr='';yardBusy=true;render();
   let blob=null;try{blob=await Y.picture(shapes,s.prop.address.trim()+', '+s.prop.city.trim())}catch(e){}
   yardBusy=false;dropYard();clearYardSizes();
-  const tot={},areas={},styles={},paths={ft:0},added=[],removed=[],drawnAs={};
+  const tot={},areas={},styles={},paths={ft:0,field:0},added=[],removed=[],drawnAs={};
   const typeOfTool=t=>Object.keys(YARD_TOOL).find(k=>YARD_TOOL[k]===t);
   shapes.forEach(x=>{
     const own=typeOfTool(x.tool),k=x.g?Y.GARDENS[x.g].type:own;if(own)drawnAs[own]=1;if(!k)return;
-    const sq=Y.measure(x);tot[k]=(tot[k]||0)+sq;(areas[k]=areas[k]||[]).push(sq);if(x.path&&k==='beds')paths.ft+=pathFeet(sq);
+    const sq=Y.measure(x);tot[k]=(tot[k]||0)+sq;(areas[k]=areas[k]||[]).push(sq);if(x.path&&k==='beds')paths.ft+=pathFeet(sq);if(x.field&&k==='conversion')paths.field+=sq;
     if(x.g){(styles[k]=styles[k]||[]).push(Y.GARDENS[x.g].label+' ('+Y.sizeText(x)+')');if(!s.types.includes(k)){togglePick(GARDEN_PICK[k],true);added.push(GARDEN_PICK[k])}}
   });
   ['conversion','beds'].forEach(k=>{const id=GARDEN_PICK[k];if(drawnAs[k]&&!tot[k]&&!num(d(k).size)&&s.picks.includes(id)){togglePick(id,false);removed.push(id)}});
   s.types.forEach(k=>{
     const v=tot[k];if(!v||!T[k].unit)return;
     const x=d(k);x.size=String(T[k].unit==='acres'?Math.max(.01,Math.round(v/435.6)/100):Math.max(1,Math.round(v)));x.preset=false;x.mapped=true;
+    if(k==='conversion'&&paths.field){x.field=paths.field;if(paths.field>=v-1)x.now='field'}
     if(k==='beds'){x.areas=areas[k];if(paths.ft){x.path='yes';x.pathFt=paths.ft}}
   });
   const file=blob&&new File([blob],'yard-drawing.jpg',{type:'image/jpeg'}),url=blob?URL.createObjectURL(blob):'';
@@ -361,7 +369,7 @@ function ballpark(){
     let lo=0,hi=0,note='';
     const per=(a,b,min,unit)=>{lo=Math.max(min,sz*a);hi=Math.max(min,sz*b);note=fmt(sz)+' '+unit};
     const add=(a,b)=>{lo+=a;hi+=b};
-    if(k==='conversion'&&sz){const r=ratePrice('conversion',[sz]);lo=r.low;hi=r.high;note=fmt(sz)+' sq ft, with the old lawn killed off and native seed. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.'+(sz<5000?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
+    if(k==='conversion'&&sz){const f=Math.min(sz,fieldSq(x)),r=ratePrice('conversion',[sz],0,f);lo=r.low;hi=r.high;note=(sz>=FIELD.acre/2?fmt(sz/FIELD.acre)+' acres':fmt(sz)+' sq ft')+(f>=sz-1?' of open field, prepped and seeded with natives':f?', part lawn and part open field, seeded with natives':', with the old lawn killed off and native seed')+(f>=sz-1?'. Mowing to keep weeds down in the first two years is extra.':'. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.')+(sz<5000&&!f?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
     else if(k==='beds'&&sz){
       const b=bedPlan(x),r=ratePrice('beds',b.areas,b.pathFt);lo=r.low;hi=r.high;
       note=fmt(sz)+' sq ft with plants and mulch'+(b.big?'. Plants sit a bit farther apart in bigger beds, with wood chips where you walk':'')+(b.pathFt?'. Includes about '+b.pathFt+' ft of wood chip path':'');
@@ -446,8 +454,9 @@ function payload(){
   return {
     submitted_at:new Date().toISOString(),source:'BOXE Gardens website',
     projects:s.types.map(k=>{const x=d(k),out={type:k,label:T[k].label,estimator_type:T[k].est};
-      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&f!=='areas'&&f!=='pathFt'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';if(s.yard&&s.yard.styles[k])ans.garden_picked=s.yard.styles[k].join(', ');
+      const ans={};Object.keys(x).forEach(f=>{if(f!=='size'&&f!=='surfaces'&&f!=='preset'&&f!=='mapped'&&f!=='areas'&&f!=='field'&&f!=='pathFt'&&x[f]!=='')ans[f]=x[f]});if(x.preset&&num(x.size)>0)ans.size_from='quick pick, rough';if(x.mapped&&num(x.size)>0)ans.size_from='drawn on the aerial map';if(s.yard&&s.yard.styles[k])ans.garden_picked=s.yard.styles[k].join(', ');
       if(k==='beds'&&num(x.size)>0){const b=bedPlan(x);if(b.big)ans.wood_chips='about '+fmt(b.chips)+' sq ft of walking space';if(b.pathFt)ans.path='yes, about '+b.pathFt+' ft of wood chips, 3 ft wide'}
+      if(k==='conversion'&&num(x.size)>0&&fieldSq(x))ans.open_field=fmt(Math.round(Math.min(num(x.size),fieldSq(x))))+' sq ft';
       if(x.surfaces.length)ans[k==='pressure'?'surfaces':'picked']=x.surfaces.slice();
       if(T[k].unit)out.size=num(x.size)>0?{value:num(x.size),unit:T[k].unit}:null;
       out.answers=ans;const b=bp.find(r=>r.type===k);out.ballpark=b&&b.low?{low:b.low,high:b.high,note:b.note}:null;return out}),
@@ -590,7 +599,7 @@ form.addEventListener('input',ev=>{
   if(el.dataset.bool){s[el.dataset.bool]=el.checked;return}
   if(el.dataset.cap!==undefined){s.photos[+el.dataset.cap].caption=el.value;return}
   if(el.id==='photoIn')return;
-  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=d(el.dataset.p.split('.')[1]).mapped=false}
+  if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(el.dataset.p==='det.conversion.now')delete d('conversion').field;if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=d(el.dataset.p.split('.')[1]).mapped=false}
 });
 form.addEventListener('change',ev=>{if(ev.target.id==='photoIn'){addPhotos(ev.target.files);ev.target.value=''}});
 form.addEventListener('submit',async ev=>{

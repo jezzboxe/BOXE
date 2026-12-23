@@ -11,7 +11,7 @@ The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See RE
 ## Pending
 - The January update went live December 22, 2026 (merge 6a8dd0a) and a test bid reached Drive and email. The `january-update` branch is done.
 - Each production deploy costs Netlify credits, so batch changes. Put `[skip netlify]` in the message of commits that don't change the site.
-- The `phone-test` branch (a built copy for GitHub Pages with sending faked) is no longer needed. Delete it and turn Pages off when Xander says so.
+- Keep the `phone-test` branch: a practice copy on GitHub Pages (https://jezzboxe.github.io/BOXE/) for trying changes on a phone before they go live. Sending is faked, it is noindex, and it has a banner. Refresh it with `node build.mjs && python3 tools/phone-test.py FOLDER`, then commit the folder to `phone-test`. Pushing it uses no Netlify credits if the message has `[skip netlify]`.
 
 ## How the site works
 - Pages: `pages/*.html` (settings block + `<main>`), shared header/footer in `partials/`, menus in `site.json`.

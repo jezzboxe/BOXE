@@ -639,3 +639,13 @@ h1,h2,h3,.home-blog-list a{font-family:'Archivo Narrow',Arial,sans-serif!importa
 .work-list>.eyebrow:first-child,.eyebrow.strip{font-family:'IBM Plex Mono',monospace!important;font-size:14px;font-weight:400;color:var(--ink);border-top:1px solid #1F241C;border-bottom:1px solid #1F241C;padding:8px 0;margin-bottom:22px}
 .ph1{font-weight:700;font-size:clamp(44px,6vw,74px);line-height:.97}
 .phero .crumb:not(:has(+ .kicker)){border-bottom:1px solid #1F241C;padding-bottom:8px}
+/* Draw my yard: the box on the estimate form's Details step. The map itself is styled in yard-map.css. */
+.yardbox{border:2px dashed var(--ink)!important;padding:4px 16px 16px!important;margin:0 0 18px!important;scroll-margin-top:90px}
+.yardbox img{display:block;width:100%;height:auto;margin-bottom:10px}
+.yardbox .btn{min-height:44px;margin-top:6px}
+.yardbox .btn.ghost{background:transparent!important;border-color:var(--ink)!important;color:var(--ink)!important}
+.yardbox+.job{border-top:0}
+.yardbox h4{font-family:'Archivo Narrow',sans-serif;font-size:21px;font-weight:700;margin:12px 0 6px}
+a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
+/* Ballpark table on phones: price under the description, so the text gets the full width. */
+@media(max-width:560px){.bp table,.bp tbody,.bp tr,.bp td{display:block;width:auto}.bp tr{padding:10px 14px;border-top:1px solid var(--line)}.bp td,.bp td.n{padding:0!important;border:0!important;text-align:left!important}.bp td.n{margin-top:4px;font-weight:700}.bp td.n:empty{display:none}.bp .t small{font-weight:400}}

@@ -363,11 +363,15 @@ function loadYardMap(){
   if(!yardLoad)yardLoad=Promise.all([css('/vendor/leaflet.css'),css('/yard-map.css'),js('/vendor/leaflet.js')]).then(()=>Promise.all([js('/yard-map.js'),js('/yard-ground.js')])).catch(e=>{yardLoad=null;throw e});
   return yardLoad;
 }
-async function openYard(water){
+async function openYard(water,saved){
   yardErr='';yardBusy=true;render();
   try{await loadYardMap()}catch(e){yardBusy=false;yardErr='The map didn\u2019t load. Try again, or fill in the form instead.';render();return}
-  yardBusy=false;render();tk('yard-map-open');
-  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),more:Object.keys(TOOL_TYPE),price:ratePrice,typeOf:t=>TOOL_TYPE[t]||null,isJob,job:jobPrice,water:!!water,perVisit:l=>VISIT[lawnSize(l.n)].map(money).join(' to '),bigBed:BED.full,meadowOver:MEADOW_OVER,bigField:FIELD.acre/4,pathFeet,start:s.yard&&s.yard.shapes,lot:s.yard&&s.yard.lot,onSave:useYard});
+  yardBusy=false;
+  const from=saved?window.BoxeYard.fromLink(saved):null;
+  if(saved&&!from)yardErr='That link didn\u2019t open. It may have been cut short. Try copying the whole thing, or start a new drawing.';
+  if(from&&from.place){s.prop.address=from.place.address;if(from.place.city)s.prop.city=from.place.city}
+  render();if(saved&&!from)return;tk(from?'yard-link-open':'yard-map-open');
+  window.BoxeYard.open({address:s.prop.address,city:s.prop.city,tools:yardTools(),more:Object.keys(TOOL_TYPE),price:ratePrice,typeOf:t=>TOOL_TYPE[t]||null,isJob,job:jobPrice,water:!!water,perVisit:l=>VISIT[lawnSize(l.n)].map(money).join(' to '),bigBed:BED.full,meadowOver:MEADOW_OVER,bigField:FIELD.acre/4,pathFeet,start:from?from.shapes:s.yard&&s.yard.shapes,lot:from?null:s.yard&&s.yard.lot,place:from?from.place:null,track:tk,onSave:useYard});
 }
 /* Take sizes that came from a drawing back out. A size the customer typed over stays. */
 function clearYardSizes(){
@@ -629,7 +633,7 @@ async function showPlan(p,bp){
 }
 function renderDone(){
   const p=lastPayload,bp=ballpark();
-  let h='<h3>Thanks'+(/^owner\s*-/i.test(p.contact.name)?'':', '+esc(p.contact.name.split(' ')[0]||'we got it'))+'. We have your request.</h3><p class="help">We will reach you at '+esc(p.contact.email||p.contact.phone)+'.</p>';
+  let h='<h3>Thanks'+(/^owner\s*-/i.test(p.contact.name)?'':', '+esc(p.contact.name.split(' ')[0]||'we got it'))+'. We have your request.</h3><p class="help">We will reach you at '+esc(p.contact.email||p.contact.phone)+'.'+(p.copied?' We also emailed you a copy. If you don\u2019t see it, check your spam folder.':'')+'</p>';
   if(SHOW_BALLPARK)h+=bpHTML(bp);
   h+='<h4 style="font-family:var(--serif);font-size:19px;margin:18px 0 6px">What happens next</h4><ol class="next"><li>We review your request, usually within two business days.</li><li>If we need a closer look, we set up a short site visit.</li><li>You get a written estimate with a link to accept it.</li></ol>';
   if(p.photos.length)h+='<p class="demo">Your photos were added to your project request. We store them privately in our Google Drive project folder.</p>';
@@ -731,6 +735,7 @@ async function send(p){
   });
   const result=await response.json().catch(()=>({}));
   if(!response.ok||!result.success)throw new Error(result.error||'Your request could not be sent. Please try again.');
+  p.copied=!!result.customerCopy;
 }
 
 function setPath(path,v){const k=path.split('.');let o=s;for(let i=0;i<k.length-1;i++){if(k[i]==='det'){o=d(k[++i]);continue}o=o[k[i]]}o[k[k.length-1]]=v}
@@ -792,5 +797,9 @@ try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
 render();
 /* The Draw your yard buttons on other pages link here with ?draw=1, or ?draw=trail, fence, creek and so on. */
-try{const q=new URLSearchParams(location.search).get('draw');if(q){if(q!=='water'&&TOOL_PICK[q]){togglePick(TOOL_PICK[q],true);render()}openYard(q==='water')}}catch(e){}
+/* A saved drawing opens from the part of the address after #. It comes off the address bar once read. */
+/* The water page hands the address over in this tab's storage, so it never sits in a web address. */
+try{const q=new URLSearchParams(location.search).get('draw'),link=/^#yard=/.test(location.hash)?location.hash:'';
+if(link){history.replaceState(null,'',location.pathname);openYard(false,link)}
+else if(q){const to=sessionStorage.getItem('boxe_addr');if(to){sessionStorage.removeItem('boxe_addr');s.prop.address=to.slice(0,120)}if(q!=='water'&&TOOL_PICK[q]){togglePick(TOOL_PICK[q],true);render()}openYard(q==='water')}}catch(e){}
 })();

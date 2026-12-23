@@ -7,6 +7,7 @@
  *   - makes one subfolder per request ("Name, Address, Project"), moves the photos in,
  *     writes request.json (same format the estimate pipeline already reads)
  *   - emails the request to Xander from his own Gmail
+ *   - emails the customer a short thank-you with their price range and yard plan
  *
  * Setup (once): see README.md, "Form backend setup".
  * Script property SHARED_SECRET must match the APPS_SCRIPT_SECRET setting in Netlify.
@@ -138,9 +139,91 @@ function handleRequest_(r) {
   if (r.email) opts.replyTo = r.email;
   GmailApp.sendEmail(DESTINATION, 'New BOXE Gardens project request from ' + r.name, 'New project request from ' + r.name + '. Open in an HTML email view for details.', opts);
 
+  // The customer's copy comes last, and a problem with it never fails the request.
+  let customerCopy = false;
+  try { customerCopy = customerCopy_(r, archive ? archive.folder.id : ''); } catch (err) { console.warn('Customer copy failed: ' + err.message); }
+
   return archive
-    ? { success: true, photoCount: photos.length, archived: true, folder: archive.folder, requestFile: archive.manifest }
-    : { success: true, photoCount: photos.length, archived: false, archiveError: archiveError };
+    ? { success: true, customerCopy: customerCopy, photoCount: photos.length, archived: true, folder: archive.folder, requestFile: archive.manifest }
+    : { success: true, customerCopy: customerCopy, photoCount: photos.length, archived: false, archiveError: archiveError };
+}
+
+// Anyone can type into a web form, so keep links and odd characters out of mail we send to strangers.
+function plainText_(v, max) {
+  return String(v || '').replace(/(https?:|www\.)\S*/gi, ' ').replace(/[^\p{L}\p{N} ,&'\u2019()#$:.\/-]/gu, ' ').replace(/\.(?=\S)/g, ' ').replace(/\/\/+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max || 80);
+}
+
+// At most 3 copies a day to one address and 40 a day in all, in case someone plays with the form.
+function copyAllowed_(email) {
+  const props = PropertiesService.getScriptProperties();
+  const today = Utilities.formatDate(new Date(), 'America/Indiana/Indianapolis', 'yyyy-MM-dd');
+  let log = {};
+  try { log = JSON.parse(props.getProperty('COPY_LOG') || '{}'); } catch (err) { log = {}; }
+  if (log.day !== today) log = { day: today, all: 0, to: {} };
+  const key = email.toLowerCase();
+  if (log.all >= 40 || (log.to[key] || 0) >= 3) return false;
+  log.all++; log.to[key] = (log.to[key] || 0) + 1;
+  props.setProperty('COPY_LOG', JSON.stringify(log));
+  return true;
+}
+
+// The file id comes from the web, so only ever attach the plan picture uploaded minutes ago with this same request.
+// Without this check, a forged request could have any file in Drive mailed out.
+function isThisRequestsPlan_(file, folderId) {
+  if (!folderId || file.getName() !== 'yard-plan.jpg' || file.getMimeType() !== 'image/jpeg') return false;
+  if (Date.now() - file.getDateCreated().getTime() > 60 * 60 * 1000) return false;
+  const parents = file.getParents();
+  while (parents.hasNext()) if (parents.next().getId() === folderId) return true;
+  return false;
+}
+
+/** Thank-you to the customer. Skipped when the crew enters a job themselves ("Owner-Client Name"). */
+function customerCopy_(r, folderId) {
+  if (!r.email || /^owner\s*-/i.test(r.name || '') || !copyAllowed_(r.email)) return false;
+  const first = plainText_(String(r.name || '').trim().split(/\s+/)[0], 30);
+  const priced = {};
+  String(ballparkShownToCustomer_(r.summary) || '').split('\n').forEach(function (row) {
+    const m = row.match(/^(.*): (\$[\d,]+ to \$[\d,]+)$/);
+    if (m) priced[plainText_(m[1])] = m[2];
+  });
+  const jobs = [];
+  String(r.summary || '').split(/\r?\n/).forEach(function (line) {
+    const m = line.match(/^== (.+) ==$/);
+    if (m && jobs.length < 12) jobs.push(plainText_(m[1]));
+  });
+  if (!jobs.length && r.projects) jobs.push(plainText_(r.projects, 160));
+  const rows = jobs.map(function (j) { return [j, priced[j] || 'We\u2019ll price this with you']; });
+  const anyPrice = rows.some(function (x) { return x[1].charAt(0) === '$'; });
+
+  let plan = null;
+  (r.photoLinks || []).forEach(function (p) {
+    if (plan || p.name !== 'yard-plan.jpg') return;
+    try {
+      const file = DriveApp.getFileById(p.id);
+      if (isThisRequestsPlan_(file, folderId)) plan = file.getBlob().setName('BOXE yard plan.jpg');
+    } catch (err) { console.warn('No yard plan to attach: ' + err.message); }
+  });
+
+  const hello = 'Hi' + (first ? ' ' + first : '') + ',';
+  const thanks = 'Thanks for telling us about your project' + (r.address ? ' at ' + plainText_(r.address, 100) : '') + '. We\u2019ll look it over, usually within two business days, and get back to you with questions or a time to come see it.';
+  const range = 'These are rough ranges, not a quote. Slopes, soil and access can change them. Your written estimate comes after we\u2019ve had a good look.';
+  const more = 'Want to add something or send more photos? Just reply to this email, or call or text 812-955-0627.';
+  const pStyle = '<p style="margin:0 0 16px;line-height:1.55">';
+  const html = '<div style="font:16px Georgia,serif;color:#1F241C;max-width:560px">' +
+    pStyle + escapeHtml_(hello) + '</p>' + pStyle + escapeHtml_(thanks) + '</p>' +
+    (rows.length ? '<p style="margin:0 0 6px;font-weight:bold">What you asked about</p><table style="border-collapse:collapse;width:100%;margin:0 0 16px">' + rows.map(function (x) {
+      return '<tr><td style="padding:8px 12px 8px 0;border-top:1px solid #B9B6A6">' + escapeHtml_(x[0]) + '</td><td style="padding:8px 0;border-top:1px solid #B9B6A6;text-align:right">' + escapeHtml_(x[1]) + '</td></tr>';
+    }).join('') + '</table>' : '') +
+    (anyPrice ? pStyle + escapeHtml_(range) + '</p>' : '') +
+    (plan ? pStyle + 'Your yard plan is below and attached, so you can print it or pass it around.</p><p style="margin:0 0 16px"><img src="cid:plan" alt="Your yard plan" style="width:100%;max-width:560px;height:auto;border:1px solid #B9B6A6"></p>' : '') +
+    pStyle + escapeHtml_(more) + '</p>' +
+    '<p style="margin:0;line-height:1.55">Owen, Xander and Eaamon<br>BOXE Gardens<br><a href="https://boxegardensllc.com" style="color:#C2491B">boxegardensllc.com</a></p></div>';
+  const text = [hello, thanks, rows.length ? 'What you asked about:\n' + rows.map(function (x) { return x[0] + ': ' + x[1]; }).join('\n') : '', anyPrice ? range : '', plan ? 'Your yard plan is attached.' : '', more, 'Owen, Xander and Eaamon\nBOXE Gardens\nboxegardensllc.com'].filter(String).join('\n\n');
+
+  const opts = { htmlBody: html, name: 'BOXE Gardens', replyTo: DESTINATION };
+  if (plan) { opts.inlineImages = { plan: plan }; opts.attachments = [plan]; }
+  GmailApp.sendEmail(r.email, 'We got your request', text, opts);
+  return true;
 }
 
 /** Run this once from the editor to grant permissions and check the folder is reachable. */

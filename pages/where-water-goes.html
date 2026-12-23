@@ -1,0 +1,46 @@
+<!--
+title: See Where Rain Runs in Your Yard | Bloomington, IN Water Map
+description: Type your address and see where rain runs and collects in your yard. A free runoff map for Bloomington and Monroe County, from BOXE Gardens.
+image: /images/water-map-park-800.webp
+nav: work
+mbar: /estimate.html
+-->
+<main>
+<div class="phero gut"><div class="wrap"><div>
+  <div class="crumb"><a href="/water-and-stone.html">Water and stone</a> / Water map</div>
+  <div class="kicker">Free runoff map</div>
+  <h1>See where rain runs in your yard</h1>
+  <p class="lede">Type your address and the map draws blue lines where the water runs and blue patches where it sits. It takes about a minute, and you don’t have to give us your name.</p>
+  <form class="findhome" id="findHome" action="/estimate.html" method="get">
+    <input type="hidden" name="draw" value="water">
+    <label for="fhAddr">Your street address</label>
+    <div><input id="fhAddr" type="text" autocomplete="street-address" placeholder="123 S Example St"><button class="btn" type="submit">Show my water</button></div>
+    <p>Works anywhere in Indiana. Best around Bloomington, since that’s where we work.</p>
+  </form>
+</div><figure class="mapshot"><img src="/images/water-map-park-800.webp" width="936" height="526" alt="Aerial photo of Bryan Park with blue lines tracing the creek and the smaller paths that feed it"><figcaption>Bryan Park in Bloomington. The thick line is the creek. The map found it from the shape of the ground. Aerial photo: Indiana Geographic Information Office.</figcaption></figure></div></div>
+<section class="gut"><div class="wrap">
+<div class="eyebrow">Reading the map</div><h2>What the blue means</h2>
+<div class="extras"><div><h3>Blue lines</h3><p>Where rain runs. The thicker the line, the more ground drains through it. The map tells you about how much.</p></div><div><h3>Blue patches</h3><p>Low spots where water may sit. A deep one around here can be a sinkhole, so have it looked at before you dig.</p></div><div><h3>Suggested spots</h3><p>One tap puts a rain garden or a dry creek where the ground says it would do some good, with a rough price.</p></div></div>
+</div></section>
+<section class="gut"><div class="wrap">
+<div class="eyebrow">How it works</div><h2>It reads the shape of the ground</h2>
+<p class="lede">Indiana scanned the bare ground of the whole state from the air between 2016 and 2020. We take that scan, pour pretend rain on it, and follow it downhill.</p>
+<p class="lede">It can’t see gutters, drains, pipes or buildings, and it won’t know about grading done since the scan. So go outside in the next good rain and see if it’s right. If the map and the puddle disagree, believe the puddle.</p>
+</div></section>
+<section class="band gut"><div class="wrap solo">
+<div class="eyebrow">What to do about it</div><h2>If the blue line runs somewhere bad</h2>
+<ul class="fixes"><li><b>It runs at the house</b><span>Start with the gutters and downspouts, which are cheap to fix. After that it’s regrading, or a channel that takes the water around.</span></li><li><b>It cuts across the yard</b><span>A dry creek bed gives it a path that won’t wash out. Usually $65 to $120 a foot.</span></li><li><b>It ends in a soggy corner</b><span>A rain garden soaks it up and looks good doing it. Usually $14 to $22 a square foot.</span></li><li><b>It comes from the neighbor or the street</b><span>You can’t stop it at the line, but you can give it a safe way through. Send us photos and we’ll think it over with you.</span></li></ul>
+</div></section>
+<section class="gut"><div class="wrap">
+<div class="eyebrow">Related</div><h2>Water and stone work</h2>
+<ul class="typelist"><li><a href="/hot-tub-pad-job.html"><figure class="photo"><img src="/images/s3-hot-tub-pad-800.webp" alt="" loading="lazy"></figure><b>A level pad on a sloped yard</b><span>Base, wall, concrete</span></a></li><li><a href="/retaining-walls.html"><figure class="photo"><img src="/images/s1-retaining-wall-800.webp" srcset="/images/s1-retaining-wall-800.webp 800w, /images/s1-retaining-wall.webp 1600w" sizes="(max-width:900px) 100vw, 640px" alt="" loading="lazy"></figure><b>Retaining walls</b><span>Block walls, straight and curved</span></a></li><li><a href="/patios-and-fire-circles.html"><figure class="photo"><img src="/images/hero1-800.webp" alt="" loading="lazy"></figure><b>Patios and fire circles</b><span>Stone, pavers and pads</span></a></li><li><a href="/outdoor-stairs-and-paths.html"><figure class="photo"><img src="/images/work2-800.webp" alt="" loading="lazy"></figure><b>Outdoor stairs and paths</b><span>Hillside stairs, gravel and stone</span></a></li></ul>
+</div></section>
+<section class="ctaend gut"><div class="wrap"><div><h2>Want us to come look?</h2><p>Send a photo of the wet spot after the next rain.</p></div><a class="btn" href="/estimate.html?type=rain">Get a ballpark price</a></div></section>
+</main>
+<script>
+/* Hand the address to the map through this tab's storage, so it never shows up in a web address. */
+document.getElementById('findHome').addEventListener('submit',function(){
+  try{var v=document.getElementById('fhAddr').value.trim();if(v)sessionStorage.setItem('boxe_addr',v)}catch(e){}
+  if(window.boxeTrack)window.boxeTrack('water-page-find');
+});
+</script>

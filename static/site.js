@@ -16,7 +16,7 @@ const HERO_SLIDES=[
 const HERO_SECONDS=5;
 /* Visitor stats (GoatCounter, free, no cookies). Sign up at goatcounter.com, then put your code here,
    for example 'boxegardens' if your dashboard is boxegardens.goatcounter.com. Empty = off. */
-const GOATCOUNTER='';
+const GOATCOUNTER='boxegardens';
 /* ================================== */
 
 (function(){

@@ -212,10 +212,42 @@ const store={
   clear(){try{localStorage.removeItem(KEY)}catch(e){}}
 };
 
+/* ---- a link that reopens a drawing on any phone or computer ----
+   The drawing rides in the part of the address after #, which browsers never send to a server. */
+const IN_STATE=p=>Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&p[0]>37.6&&p[0]<41.9&&p[1]>-88.3&&p[1]<-84.6;
+const b64=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const unb64=t=>new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));
+function toLink(shapes,place){
+  const list=shapes.map(s=>{
+    const x={};if(s.g)x.g=s.g;if(s.path)x.p=1;if(s.field)x.f=1;if(s.remove)x.r=1;if(s.o&&Object.keys(s.o).length)x.o=s.o;
+    let a=0,b=0;const n=[];s.pts.forEach(p=>{const c=Math.round(p[0]*1e8),d=Math.round(p[1]*1e8);n.push(c-a,d-b);a=c;b=d});
+    return Object.keys(x).length?[s.tool,n,x]:[s.tool,n];
+  });
+  return location.origin+location.pathname.replace(/[^/]*$/,'')+'estimate.html#yard='+b64(JSON.stringify([1,place&&place.address||'',place&&place.city||'',list]));
+}
+/* Read one back. Links can be edited by anyone, so only known tools, choices and Indiana points get through. */
+function fromLink(hash){
+  const m=/^#yard=([\w-]{8,20000})$/.exec(hash||'');if(!m)return null;
+  try{
+    const [v,address,city,list]=JSON.parse(unb64(m[1]));if(v!==1||!Array.isArray(list))return null;
+    const shapes=list.slice(0,60).map(([tool,n,x])=>{
+      if(!Object.prototype.hasOwnProperty.call(TOOLS,tool)||!Array.isArray(n)||n.length>400||n.length%2)return null;
+      let a=0,b=0;const pts=[];for(let i=0;i<n.length;i+=2){a+=n[i];b+=n[i+1];pts.push([a/1e8,b/1e8])}
+      const u=TOOLS[tool].unit;if(!pts.every(IN_STATE)||pts.length<(u==='area'?3:u==='line'?2:1))return null;
+      const s={tool,pts};x=x||{};
+      if(Object.prototype.hasOwnProperty.call(GARDENS,x.g)&&CAN_PICK.includes(tool))s.g=x.g;if(x.p&&s.g)s.path=true;if(x.f&&s.g==='meadow')s.field=true;if(u==='pin'&&tool==='tree')s.remove=!!x.r;
+      if(x.o)(CHOICES[tool]||[]).concat(tool==='trail'?[TERRAIN]:[]).forEach(c=>{if(c.v.some(k=>k[0]===x.o[c.f]))(s.o=s.o||{})[c.f]=x.o[c.f]});
+      return s;
+    }).filter(Boolean);
+    const say=t=>String(t||'').replace(/[<>"]/g,'').slice(0,80);
+    return shapes.length?{shapes,place:address?{address:say(address),city:say(city),typed:true}:null}:null;
+  }catch(e){return null}
+}
+
 function open(opts){
   const L=window.L,tools=opts.tools.filter(t=>TOOLS[t]),extra=(opts.more||[]).filter(t=>TOOLS[t]&&!tools.includes(t));
   const addrKey=String(opts.address||'').trim().toLowerCase();
-  let shapes=[],draw=null,sel=-1,placed=false,found=[],pin=null,busy=false,msg='',tileFails=0,confirmClear=false,closed=false,lot=null,lotOn=true,lotAsk=0,place=null,typed=false,moreOn=false,hillsOn=false,hillAsk=0,lastKey='',waterOn=!!opts.water,waterAsk=0,wetInfo=null,wetFor='';
+  let shapes=[],draw=null,sel=-1,placed=false,found=[],pin=null,busy=false,msg='',tileFails=0,confirmClear=false,closed=false,lot=null,lotOn=true,lotAsk=0,place=null,typed=false,moreOn=false,hillsOn=false,hillAsk=0,lastKey='',waterOn=!!opts.water,waterAsk=0,wetInfo=null,wetFor='',linkOn=false,linkMsg='';
   const dlg=document.createElement('dialog');
   dlg.className='ym';dlg.setAttribute('aria-label','Draw my yard');
   dlg.innerHTML='<div class="ym-top"><b>Draw my yard</b><button type="button" class="ym-x" data-a="close" aria-label="Close the map">&times;</button></div>'+
@@ -367,6 +399,15 @@ function open(opts){
       return '<button type="button" class="ym-card" data-a="garden" data-g="'+k+'" aria-pressed="'+(s.g===k)+'"><img src="images/plans/'+g.img+'" alt="" width="150" height="100"><b>'+esc(g.label)+'</b><small>'+esc(g.sub)+'</small><em>'+(p?money(p):'Let\u2019s talk')+'</em></button>';
     }).join('')+'</div>';
   }
+  /* Finish later, on this device or another. No account and nothing sent to us. */
+  const myLink=()=>toLink(shapes,place||(opts.address?{address:opts.address,city:opts.city}:null));
+  function linkPanel(){
+    if(!linkOn)return '<div class="ym-tools">'+btn('link','Save it for later','chip')+'</div>';
+    const u=myLink(),mail='mailto:?subject='+encodeURIComponent('My yard drawing')+'&body='+encodeURIComponent('Open my yard drawing:\n\n'+u+'\n');
+    return '<div class="ym-big ym-link"><p class="ym-p"><b>This link opens your drawing on any phone or computer.</b> Send it to yourself, or to whoever you\u2019re planning with.</p><div class="ym-tools">'+
+      (navigator.share?btn('sharelink','Share the link','chip'):'')+btn('copylink','Copy the link','chip')+'<a class="ym-b chip" href="'+esc(mail)+'">Email it</a></div>'+
+      '<p class="ym-p" role="status">'+esc(linkMsg)+'</p><p class="ym-fine">Anyone with the link can see your address and drawing.</p></div>';
+  }
   const FINE='A rough range, not a quote. Slopes, soil and access can add cost.';
   function redraw(){
     group.clearLayers();
@@ -481,6 +522,7 @@ function open(opts){
         (shapes.length?'<div class="ym-list two">'+shapes.map((s,i)=>btn('pick','<span>'+esc(nameOf(s))+'</span><span>'+esc(sizeText(s))+'</span>','line','data-i="'+i+'"')).join('')+'</div>':'')+
         (sum?'<p class="ym-sum">So far: <strong>'+money(sum)+'</strong></p><p class="ym-fine">'+(sum.part?'Areas marked \u201cLet\u2019s talk\u201d aren\u2019t in this total. ':'')+FINE+'</p>':'')+
         '<div class="ym-row end stick">'+btn(shapes.length?'clear':'back',shapes.length?(confirmClear?'Tap again to erase it all':'Start over'):'Different address','ghost')+btn('save','Use this drawing','',shapes.length?'':'disabled')+'</div>';
+      if(shapes.length)h=h.replace('<div class="ym-row end stick">',()=>linkPanel()+'<div class="ym-row end stick">');
     }
     sheet.innerHTML=h;
     const nowCards=sheet.querySelector('.ym-cards');if(nowCards&&wasCards)nowCards.scrollLeft=slid;if(same)sheet.scrollTop=down;
@@ -512,6 +554,10 @@ function open(opts){
     else if(a==='path'||a==='field'){const x=shapes[sel];if(x[a])delete x[a];else x[a]=true;save();paint();const again=sheet.querySelector('[data-a='+a+']');if(again)again.focus({preventScroll:true})}
     else if(a==='cut'){shapes[sel].remove=!shapes[sel].remove;save();redraw();paint()}
     else if(a==='clear'){if(!confirmClear){confirmClear=true;paint();return}confirmClear=false;shapes=[];sel=-1;save();redraw();paint()}
+    else if(a==='link'){linkOn=true;linkMsg='';paint();if(opts.track)opts.track('yard-link');sheet.scrollTop=sheet.scrollHeight}
+    else if(a==='sharelink')navigator.share({title:'My yard drawing',url:myLink()}).catch(()=>{});
+    else if(a==='copylink'){const u=myLink(),say=t=>{linkMsg=t;if(!closed)paint()};
+      (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>say('Copied. Paste it into a text or email.')).catch(()=>{const i=document.createElement('input');i.value=u;dlg.appendChild(i);i.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}i.remove();say(ok?'Copied. Paste it into a text or email.':'Copying didn\u2019t work here. Try Email it instead.')})}
     else if(a==='save'){const out=JSON.parse(JSON.stringify(shapes));const found={place,lot};close();opts.onSave(out,found)}
   });
   /* The map is torn down a moment later, so a zoom that is still moving can finish. */
@@ -525,7 +571,7 @@ function open(opts){
     shapes=JSON.parse(JSON.stringify(back.shapes)).filter(s=>TOOLS[s.tool]).map(s=>{if(s.g&&!GARDENS[s.g])delete s.g;return s});placed=true;
     if(back.view)map.setView([back.view[0],back.view[1]],back.view[2]);else map.fitBounds(L.latLngBounds(shapes.flatMap(s=>s.pts)).pad(.4),{maxZoom:20});
   }
-  if(back){place=mine&&mine.place||null;lot=opts.lot||mine&&mine.lot||null;if(lot)drawLot();else if(shapes.length)findLot(shapes[0].pts[0][0],shapes[0].pts[0][1])}
+  if(back){place=opts.place||mine&&mine.place||null;lot=opts.lot||mine&&mine.lot||null;if(lot)drawLot();else if(shapes.length)findLot(shapes[0].pts[0][0],shapes[0].pts[0][1])}
   redraw();paint();if(back&&waterOn&&lot)drawWater();
   if(!back&&opts.address)search(opts.address);
 }
@@ -656,5 +702,5 @@ async function plan(o){
 /* Short text for the request email, and the corner points for the site plan tools. */
 function describe(shapes){return shapes.map((s,i)=>(i+1)+' '+nameOf(s)+' ('+sizeText(s)+')').join('; ')}
 function data(shapes){return JSON.stringify(shapes.map(s=>({t:s.tool,...(s.g?{g:s.g}:{}),...(s.o&&Object.keys(s.o).length?{o:s.o}:{}),...(s.path?{path:1}:{}),...(s.field?{field:1}:{}),...(s.remove?{remove:1}:{}),p:s.pts.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)])})))}
-window.BoxeYard={open,allGround,groundText,TOOLS,picture,plan,lotText,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup,lotAt}};
+window.BoxeYard={open,toLink,fromLink,allGround,groundText,TOOLS,picture,plan,lotText,measure,sizeText,GARDENS,describe,data,clear:store.clear,_test:{areaSqFt,lengthFt,parseAddress,crosses,lookup,lotAt}};
 })();

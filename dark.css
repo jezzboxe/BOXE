@@ -83,3 +83,11 @@ html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
 [style*="background: #FFFDF6"],[style*="background:#FFFDF6"]{background:#E6DFCB!important;color:#1F241C!important}
 [style*="background: #FFFDF6"] *,[style*="background:#FFFDF6"] *,[style*="background: #fffdf6"] *{color:#1F241C!important}
 [style*="background: #FFFDF6"] [style*="color: #4F5246"]{color:#4F5246!important}
+
+/* Photo and job pages, seasonal strip */
+.pricelist th,.pricelist td{border-top-color:#3C4838}
+.pricelist th span,.pricenote,.typelist span,.findhome p,.mapshot figcaption{color:#B8B6A0}
+.typelist a:hover b{color:#E58A5C}
+.findhome input{background:#10160F;color:#ECE6D3;border-color:#8E9483}
+.mapshot img,.season p{border-color:#8E9483}
+.after{border-top-color:#8E9483!important}.after li{border-top-color:#3C4838!important}

@@ -74,3 +74,5 @@
   .ym{--p:#161D15;--i:#ECE6D3;--s:#B8B6A0;--l:#6B7262;--r:#D2602F;color-scheme:dark}
   .ym .ym-h strong{color:#E58A5C}
 }
+
+a.ym-b.chip{text-decoration:none}.ym-link{border-top:1px dashed var(--l);padding-top:12px;margin-top:14px}.ym-link [role=status]:empty{display:none}

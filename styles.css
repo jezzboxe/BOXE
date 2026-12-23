@@ -649,3 +649,33 @@ h1,h2,h3,.home-blog-list a{font-family:'Archivo Narrow',Arial,sans-serif!importa
 a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
 /* Ballpark table on phones: price under the description, so the text gets the full width. */
 @media(max-width:560px){.bp table,.bp tbody,.bp tr,.bp td{display:block;width:auto}.bp tr{padding:10px 14px;border-top:1px solid var(--line)}.bp td,.bp td.n{padding:0!important;border:0!important;text-align:left!important}.bp td.n{margin-top:4px;font-weight:700}.bp td.n:empty{display:none}.bp .t small{font-weight:400}}
+
+/* Photo and job pages: prices, step-by-step photos, page links */
+.pricelist{width:100%;max-width:760px;border-collapse:collapse;margin:24px 0 0}
+.pricelist th,.pricelist td{text-align:left;vertical-align:top;padding:12px 16px 12px 0;border-top:1px solid #B9B6A6;font-weight:400}
+.pricelist th b{font-family:'Archivo Narrow',Arial,sans-serif;font-size:20px;font-weight:700;display:block;line-height:1.2}
+.pricelist th span{color:#4F5246;font-size:16px}
+.pricelist td{padding-right:0;text-align:right;white-space:nowrap;font-family:'IBM Plex Mono',monospace;font-size:16px}
+.pricenote{font-size:16px;color:#4F5246;max-width:60ch;margin:14px 0 0}
+.asks{margin:26px 0 0;max-width:760px}.asks h3{font-size:22px;margin:22px 0 4px}.asks p{margin:0}
+.jobsteps{list-style:none;padding:0;margin:32px 0 0;display:grid;gap:44px;counter-reset:st}
+.jobsteps li{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:32px;align-items:center;counter-increment:st}
+.jobsteps h3{font-size:clamp(24px,3vw,32px);margin:0 0 8px}.jobsteps h3:before{content:counter(st) ". "}
+.jobsteps p{margin:0;max-width:46ch}.jobsteps .photo{aspect-ratio:3/2}.jobsteps .photo.tall{aspect-ratio:4/5;max-width:420px}
+.typelist{list-style:none;padding:0;margin:18px 0 0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.typelist a{display:block;color:inherit;text-decoration:none}.typelist .photo{aspect-ratio:3/2}
+.typelist b{display:block;font:700 21px/1.15 'Archivo Narrow',Arial,sans-serif;margin-top:10px;text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.typelist a:hover b{color:#C2491B}.typelist span{display:block;font-size:16px;line-height:1.35;color:#4F5246;margin-top:4px}
+.findhome{margin:26px 0 0;max-width:560px}.findhome label{display:block;font:700 20px/1.2 'Archivo Narrow',Arial,sans-serif;margin-bottom:8px}
+.findhome div{display:flex;gap:8px}.findhome input{flex:1;min-width:0;min-height:52px;padding:8px 14px;font-size:18px;border:2px solid #1F241C;border-radius:0;background:#FFFDF6;color:#1F241C}
+.findhome .btn{min-height:52px;font-size:19px;white-space:nowrap}.findhome p{font-size:16px;color:#4F5246;margin:8px 0 0}
+.mapshot{margin:0}.mapshot img{display:block;width:100%;height:auto;border:2px solid #1F241C}.mapshot figcaption{font-size:15px;line-height:1.4;color:#4F5246;margin-top:8px}
+.season{max-width:1240px;margin:0 auto;padding:18px 24px 0}.season p{margin:0;border:2px solid #1F241C;padding:12px 16px;display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;font-size:18px;line-height:1.4}
+.season b{font:500 14px 'IBM Plex Mono',monospace;letter-spacing:.02em;text-transform:uppercase}.season a{font-weight:600;text-underline-offset:4px}
+@media (max-width:900px){.typelist{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 12px}.jobsteps li{grid-template-columns:1fr;gap:14px}.jobsteps .photo.tall{aspect-ratio:4/3;max-width:none}}
+@media (max-width:540px){.season{padding:14px 16px 0}.findhome div{flex-wrap:wrap}.findhome input{flex-basis:100%}.findhome .btn{width:100%}.pricelist td{white-space:normal;min-width:118px}.typelist b{font-size:19px}}
+.extras:has(>div:nth-child(4)):not(:has(>div:nth-child(5))){grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.gal .photo.wide:last-child:nth-child(even){grid-column:span 2;aspect-ratio:8/3}
+@media (max-width:540px){.gal .photo.wide:last-child:nth-child(even){aspect-ratio:16/9}.pricelist th,.pricelist td{padding-right:10px}.pricelist td{padding-right:0;font-size:14px;min-width:0;white-space:nowrap}}
+.season{padding-bottom:26px}
+@media (max-width:540px){.season{padding-bottom:24px}.gal .photo:last-child:nth-child(2){grid-column:span 2;aspect-ratio:16/9}}

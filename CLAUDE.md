@@ -9,8 +9,9 @@ The live site for BOXE Gardens LLC (boxegardensllc.com), owned by Xander. See RE
 - Never commit secrets. Keys live in Netlify (APPS_SCRIPT_URL, APPS_SCRIPT_SECRET, PENNY_API_KEY) and in the Apps Script's script properties.
 
 ## Pending
-- Netlify build credits ran out for December 2026. Unpublished changes wait on the `january-update` branch: commit there with `[skip netlify]` in every message, and merge into `site-rebuild` in January to publish them as one deploy.
-- Phone testing: the `phone-test` branch is a built copy of `january-update` for GitHub Pages, with relative links, noindex, and `/api/` calls faked so no bid is ever sent. It is not merged anywhere. Delete the branch and turn Pages off once the January update is live.
+- The January update went live December 22, 2026 (merge 6a8dd0a) and a test bid reached Drive and email. The `january-update` branch is done.
+- Each production deploy costs Netlify credits, so batch changes. Put `[skip netlify]` in the message of commits that don't change the site.
+- The `phone-test` branch (a built copy for GitHub Pages with sending faked) is no longer needed. Delete it and turn Pages off when Xander says so.
 
 ## How the site works
 - Pages: `pages/*.html` (settings block + `<main>`), shared header/footer in `partials/`, menus in `site.json`.

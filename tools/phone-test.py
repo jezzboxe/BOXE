@@ -18,8 +18,8 @@ for r,_,fs in os.walk(D):
         if not n.endswith(('.html','.js','.css')) or 'vendor' in r:continue
         p=os.path.join(r,n);s=open(p).read()
         s=re.sub(r'(["\'(,]\s?|=|\s)/(?=(?:'+tops+r')(?:[/"\'#?)\s]|$))',r'\1',s)
+        if n=='site.js':s,k=re.subn(r"(GOATCOUNTER\s*=\s*)(['\"]).*?\2",r"\1''",s);assert k==1,'visitor stats switch not found'
         if n.endswith('.html'):
-            s=re.sub(r'<script[^>]*goatcounter[^>]*></script>','',s)
             s=s.replace('href="/"','href="index.html"').replace('href="/#','href="index.html#').replace('href="/privacy"','href="privacy.html"').replace('href="/blog','href="https://boxegardensllc.com/blog')
             s=re.sub(r'(<head[^>]*>)',lambda m:m[1]+BAN,s,count=1);s=re.sub(r'(<body[^>]*>)',lambda m:m[1]+BAR,s,count=1)
             left+=[(n,x) for x in re.findall(r'(?:href|src)="(/[^/"][^"]*)"',s)]

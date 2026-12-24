@@ -61,10 +61,13 @@ const foodPkg=sq=>sq<=450?'patio':sq<=1300?'grove':sq<=4000?'fulllot':sq>=10890?
 /* areas: a list of sq ft, one per bed. pathFt: total feet of path. field: sq ft of a meadow that is open field. */
 /* Past this many sq ft in one area, beds and rain gardens are priced in person. A form price would be silly. */
 const HAND_MAX=21780;
+/* Past this much mowed lawn the job switches from hand work to tractors and gets priced by the acre, so a per sq ft price would run far too high. Open field keeps its own per acre range. */
+const LAWN_MAX=FIELD.acre;
 /* Past this many sq ft in one sunny bed, suggest a seeded meadow. */
 const MEADOW_OVER=2000;
 function ratePrice(k,areas,pathFt,field){
   if((k==='beds'||k==='rain')&&areas.some(a=>a>HAND_MAX))return null;
+  if(k==='conversion'&&sum(areas)-(field||0)>LAWN_MAX)return null;
   if(k==='foodforest'){const f=FOOD[foodPkg(sum(areas))];return f?{low:f[0],high:f[1]}:null}
   const cost=k==='beds'?i=>sum(areas.map(a=>stepCost(BED.steps,a,i)))+(pathFt||0)*BED.path[i]:k==='conversion'?i=>meadowCost(Math.max(0,sum(areas)-(field||0)),field||0,i):RATE[k]?i=>sum(areas)*RATE[k][i]:null;
   return cost?{low:r50(Math.max(MIN_INSTALL,cost(0))),high:r50(Math.max(MIN_INSTALL,cost(1)))}:null;
@@ -486,12 +489,12 @@ function ballpark(){
     let lo=0,hi=0,note='';
     const per=(a,b,min,unit)=>{lo=Math.max(min,sz*a);hi=Math.max(min,sz*b);note=fmt(sz)+' '+unit};
     const add=(a,b)=>{lo+=a;hi+=b};
-    if(k==='conversion'&&sz){const f=Math.min(sz,fieldSq(x)),r=ratePrice('conversion',drawn(x),0,f>=sz-1?sum(drawn(x)):f);lo=r.low;hi=r.high;note=(sz>=FIELD.acre/2?fmt(sz/FIELD.acre)+' acres':fmt(sz)+' sq ft')+(f>=sz-1?' of open field, prepped and seeded with natives':f?', part lawn and part open field, seeded with natives':', with the old lawn killed off and native seed')+(f>=sz-1?'. Mowing to keep weeds down in the first two years is extra.':'. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.')+(sz<=MEADOW_OVER&&!f?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
+    if(k==='conversion'&&sz){const f=Math.min(sz,fieldSq(x)),r=ratePrice('conversion',drawn(x),0,f>=sz-1?sum(drawn(x)):f);if(r){lo=r.low;hi=r.high}note=(sz>=FIELD.acre/2?fmt(sz/FIELD.acre)+' acres':fmt(sz)+' sq ft')+(f>=sz-1?' of open field, prepped and seeded with natives':f?', part lawn and part open field, seeded with natives':', with the old lawn killed off and native seed')+(f>=sz-1?'. Mowing to keep weeds down in the first two years is extra.':!r?'':'. Care in years 2 and 3 adds about $0.08 to $0.15 per sq ft a year.')+(sz<=MEADOW_OVER&&!f?' Smaller areas sometimes work better as planted beds; we will suggest the best fit.':'')}
     else if(k==='beds'&&sz){
       const b=bedPlan(x),r=ratePrice('beds',b.areas,b.pathFt);if(r){lo=r.low;hi=r.high}
       note=fmt(sz)+' sq ft with plants and mulch'+(b.big?'. Plants sit a bit farther apart in bigger beds, with wood chips where you walk':'')+(b.pathFt?'. Includes about '+b.pathFt+' ft of wood chip path':'');
       const big=(x.mapped&&x.sunny?x.sunny:x.mapped&&x.areas?[]:b.areas).filter(a=>a>MEADOW_OVER);
-      if(big.length&&r&&x.sun!=='shade'){const m=ratePrice('conversion',[sum(big)]);note+='. A seeded meadow would run about '+money(m.low)+' to '+money(m.high)+(b.areas.length>1?' for the biggest part':'')+', if the spot gets sun'}
+      if(big.length&&r&&x.sun!=='shade'){const m=ratePrice('conversion',[sum(big)]);if(m)note+='. A seeded meadow would run about '+money(m.low)+' to '+money(m.high)+(b.areas.length>1?' for the biggest part':'')+', if the spot gets sun'}
     }
     else if(k==='rain'&&sz&&ratePrice('rain',drawn(x))){const r=ratePrice('rain',drawn(x));lo=r.low;hi=r.high;note=fmt(sz)+' sq ft';if(x.source==='runoff'||x.source==='lowspot')note+='. Grading or an overflow path can add to this; we check the slope from survey data before we price it.'}
     else if(k==='invasive'&&sz&&jobPrice(k,linesOf(k,x))){const p=jobPrice(k,linesOf(k,x));lo=p.low;hi=p.high;note=fmt(sz)+(sz===1?' acre':' acres')+(x.density?', '+x.density:'. That covers light to heavy. Tell us how thick it is to narrow it down')}
@@ -568,9 +571,11 @@ function ballpark(){
     const fallback=k==='homestead'?'Homestead projects vary too much to range from a form. We will call you to talk it through, usually within two business days.'
       :k==='other'?'We will send a range after reading your description, usually within two business days.'
       :(k==='beds'||k==='rain')&&sz>HAND_MAX?'That is a lot of ground to plant by hand, so we will price it with you. A seeded meadow covers this much space for far less.'
+      :k==='conversion'&&sz>LAWN_MAX?'At this size we work with tractors and price it by the acre, which costs a lot less per sq ft than a small yard. We\u2019ll price it with you.'
       :k==='foodforest'?'Packages start around $2,400. We will suggest a size and a price after we look over your yard.'
       :'We will price this one after we look over your answers and photos.';
-    return {type:k,label:t.label,low:lo?r50(lo):null,high:hi?r50(hi):null,note:lo?note.replace(/([^.])$/,'$1.'):fallback};
+    const byHand=(k==='beds'||k==='rain')&&sz>HAND_MAX||k==='conversion'&&sz>LAWN_MAX;
+    return {type:k,label:t.label,big:!lo&&byHand,low:lo?r50(lo):null,high:hi?r50(hi):null,note:lo?note.replace(/([^.])$/,'$1.'):fallback};
   });
 }
 /* The range shown while they fill in the details, before any address or name. */
@@ -578,6 +583,8 @@ let priceSeen=false;
 function priceNow(){
   const bp=ballpark();
   if(!bp.some(r=>r.low)){
+    const big=bp.find(r=>r.big);
+    if(big)return '<div class="bp"><div class="h">Let\u2019s talk</div><p class="wait">'+big.note+'</p></div>';
     const wait=s.types.some(k=>k!=='other'&&k!=='homestead');
     return '<div class="bp"><div class="h">Your price range</div><p class="wait">'+(wait?'Pick a rough size above and it shows up here.':'We\u2019ll price this one with you. Tell us about it below.')+'</p></div>';
   }

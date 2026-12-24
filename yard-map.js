@@ -37,7 +37,7 @@ const CHOICES={
  trail:[{f:'surface',ask:'What should it be made of?',v:[['natural','Natural dirt'],['gravel','Gravel']]}],
  deck:[{f:'material',ask:'What should it be made of?',v:[['pt','Pressure-treated wood'],['composite','Composite']]},{f:'height',ask:'How high off the ground?',v:[['ground','At ground level'],['raised','Raised, needs stairs']]},{f:'remove',ask:'Old deck to take out?',v:[['yes','Yes'],['no','No']]}],
  brush:[{f:'density',ask:'How thick is it?',v:[['light','Light','Easy to walk through'],['medium','Medium','Some spots hard to walk'],['heavy','Heavy','You can\u2019t see far']]}],
- stone:[{f:'kind',ask:'What would you like here?',v:[['patio','Patio'],['fire','Fire circle']]}],
+ stone:[{f:'kind',ask:'What would you like here?',v:[['patio','Paver patio'],['flag','Flagstone patio'],['fire','Fire circle']]}],
  wall:[{f:'tall',ask:'About how tall?',v:[['2','2 ft'],['3','3 ft'],['4','4 ft or more']]}],
  mow:[{f:'freq',ask:'How often?',v:[['weekly','Weekly'],['biweekly','Every two weeks'],['once','Just once']]}]
 };

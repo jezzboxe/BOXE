@@ -687,3 +687,4 @@ a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
 .jobprice{margin:10px 0 0;font-size:18px;line-height:1.35}.jobprice:empty{display:none}
 #request .prog li button{display:block;width:100%;margin:-9px 0;padding:9px 0;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .panel #desc{min-height:150px}
+.gal .photo figcaption a{color:#fff;text-underline-offset:3px}

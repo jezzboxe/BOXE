@@ -91,3 +91,10 @@ html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
 .findhome input{background:#10160F;color:#ECE6D3;border-color:#8E9483}
 .mapshot img,.season p{border-color:#8E9483}
 .after{border-top-color:#8E9483!important}.after li{border-top-color:#3C4838!important}
+
+/* Project picker. Its styles sit inside the form, so these need !important. */
+.ec-cat{background:#1B231A!important;color:#ECE6D3!important;border-color:#8E9483!important}.ec-cat:hover{background:#263024!important}
+.ec-cat .ec-ct span{color:#B8B6A0!important}.ec-cat .ec-ct .ec-cn{color:#F2EDE0!important}
+.ec-cat.open{background:#ECE6D3!important;color:#161D15!important}.ec-cat.open .ec-ct span{color:#4F5246!important}.ec-cat.open .ec-ct .ec-cn{color:#FFFFFF!important}
+.ec-copts{background:#1B231A!important;border-color:#8E9483!important}.ec-copt{border-color:#6B7262!important}.ec-copt small{color:#B8B6A0!important}
+.pricenow .bp{border-color:#ECE6D3}.sofar{border-color:#8E9483}

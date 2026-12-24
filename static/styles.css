@@ -679,3 +679,12 @@ a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
 @media (max-width:540px){.gal .photo.wide:last-child:nth-child(even){aspect-ratio:16/9}.pricelist th,.pricelist td{padding-right:10px}.pricelist td{padding-right:0;font-size:14px;min-width:0;white-space:nowrap}}
 .season{padding-bottom:26px}
 @media (max-width:540px){.season{padding-bottom:24px}.gal .photo:last-child:nth-child(2){grid-column:span 2;aspect-ratio:16/9}}
+
+/* Price while you answer */
+.pricenow .bp{border:2px solid #1F241C;border-radius:0;margin:22px 0 8px}.pricenow .bp .h{font:700 21px/1.2 'Archivo Narrow',Arial,sans-serif}.pricenow .bp td.n{font-size:18px}.pricenow .wait{margin:0;padding:14px;font-size:16px}
+.sofar{margin:0 0 16px;padding:10px 14px;border:1px dashed #8A8C7E;font-size:17px;line-height:1.4}
+.linkbtn{background:none;border:0;padding:4px 0;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.jobprice{margin:10px 0 0;font-size:18px;line-height:1.35}.jobprice:empty{display:none}
+#request .prog li button{display:block;width:100%;margin:-9px 0;padding:9px 0;background:none;border:0;color:inherit;font:inherit;letter-spacing:inherit;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.panel #desc{min-height:150px}
+.gal .photo figcaption a{color:#fff;text-underline-offset:3px}

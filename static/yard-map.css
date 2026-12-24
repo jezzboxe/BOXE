@@ -76,3 +76,4 @@
 }
 
 a.ym-b.chip{text-decoration:none}.ym-link{border-top:1px dashed var(--l);padding-top:12px;margin-top:14px}.ym-link [role=status]:empty{display:none}
+.ym-wait{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;z-index:399;pointer-events:none;color:#F2EDE0;font-size:19px;text-align:center;padding:0 20px}

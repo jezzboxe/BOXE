@@ -74,8 +74,10 @@ function ratePrice(k,areas,pathFt,field){
 }
 /* Building jobs, priced one line (or outline) at a time: n = ft or sq ft, o = the choices, steep = share on a steep hillside.
    Each returns [low, high], or null when it has to be priced by hand. The form and the map both use these. */
-const FENCE={privacy:[30,50],shadowbox:[35,55],picket:[22,38],rail:[15,28],wire:[8,18],unsure:[15,50]};
-const BRUSH={light:[500,900],medium:[1500,3000],heavy:[4000,8000]};
+const FENCE={privacy:[40,60],shadowbox:[45,65],picket:[28,45],rail:[20,32],wire:[12,22],unsure:[20,60]};
+const BRUSH={light:[1500,2500],medium:[2500,4000],heavy:[4000,8000]};
+/* Small decks cost more per sq ft: the least a new deck runs, before stairs, railing or tear-out. */
+const DECK_MIN=[3000,4500];
 const VISIT={small:[40,60],medium:[60,110],large:[120,250]};
 const lawnSize=sq=>sq<=8000?'small':sq<=21780?'medium':'large';
 const LINE={
@@ -85,11 +87,11 @@ const LINE={
   },
   trail(l){
     const st=l.steep!==undefined?l.steep:l.o.terrain==='steep'?1:0,gr=l.o.surface==='gravel';
-    return [l.n*(st*15+(1-st)*6+(gr?6:0)),l.n*(st*25+(1-st)*12+(gr?12:0))];
+    return [l.n*(st*15+(1-st)*6+(gr?12:0)),l.n*(st*25+(1-st)*12+(gr?18:0))];
   },
   deck(l){
     const R={pt:[35,50],composite:[50,75]}[l.o.material]||[35,75],up=l.o.height==='raised',out=l.o.remove==='yes';
-    return [l.n*R[0]+(up?800:0)+(out?l.n*3:0),l.n*R[1]+(up?2500:0)+(out?l.n*6:0)];
+    return [Math.max(DECK_MIN[0],l.n*R[0])+(up?800:0)+(out?l.n*3:0),Math.max(DECK_MIN[1],l.n*R[1])+(up?2500:0)+(out?l.n*6:0)];
   },
   /* Not told how thick it is yet: show the whole spread, light to heavy. */
   invasive(l){const R=BRUSH[l.o.density]||[BRUSH.light[0],BRUSH.heavy[1]];return [l.n/43560*R[0],l.n/43560*R[1]]},
@@ -97,11 +99,14 @@ const LINE={
     if(l.tool==='creek')return [l.n*65,l.n*120];
     if(l.tool==='wall')return l.o.tall==='4'?null:[l.n*num(l.o.tall||2)*40,l.n*num(l.o.tall||2)*65];
     if(l.o.kind==='fire')return l.n<=80?[800,1500]:l.n<=200?[1500,3000]:[3000,6000];
-    return [Math.max(1500,l.n*20),Math.max(3000,l.n*40)];
+    const P=l.o.kind==='flag'?[30,45]:[20,40];
+    return [Math.max(1500,l.n*P[0]),Math.max(3000,l.n*P[1])];
   },
-  pressure:l=>l.tool==='drive'?[l.n*.20,l.n*.30]:[l.n*.40,l.n*.60],
-  remodel:l=>[Math.max(20000,l.n*180),Math.max(45000,l.n*300)]
+  pressure:l=>l.tool==='drive'?[l.n*.30,l.n*.45]:[l.n*.40,l.n*.60],
+  remodel:l=>[Math.max(20000,l.n*160),Math.max(45000,l.n*275)]
 };
+/* A flagstone patio is still a patio on the form. */
+const stoneKind=l=>l.tool!=='stone'?l.tool:l.o.kind==='fire'?'fire':'patio';
 const LINE_MIN={fence:MIN_INSTALL,trail:MIN_INSTALL,invasive:MIN_INSTALL,stone:MIN_INSTALL,pressure:MIN_PW};
 const isJob=k=>k==='mowing'||!!LINE[k];
 function mowPrice(size,freq){const V=VISIT[size];if(freq==='once')return {low:r50(V[0]*1.5),high:r50(V[1]*2)};const n=freq==='biweekly'?15:28;return {low:r50(V[0]*n),high:r50(V[1]*n)}}
@@ -434,7 +439,7 @@ async function useYard(shapes,extra){
     (FIELDS[k]||[]).forEach(f=>{const v=same(f);if(v){x[f]=v;auto[f]=v}});
     if(FIELDS[k]||k==='stone')x.lines=L1;
     if(k==='trail'&&!x.terrain){const e=L1.map(l=>l.e).filter(e=>e&&!e.none),n=sum(L1.map(l=>l.n));if(e.length)fill('terrain',sum(L1.map(l=>l.n*(l.steep||0)))/n>=.5?'steep':sum(e.map(v=>v.hill))/e.length>=.08?'rolling':'flat')}
-    if(k==='stone')L1.forEach(l=>tick(l.tool==='stone'?l.o.kind||'patio':l.tool));
+    if(k==='stone')L1.forEach(l=>tick(stoneKind(l)));
     /* Ticking Patio or fire circle assumes a patio. If they only drew a fire circle, drop the patio. */
     if(k==='stone'&&L1.some(l=>l.o.kind==='fire')&&!L1.some(l=>l.tool==='stone'&&l.o.kind!=='fire'))x.surfaces=x.surfaces.filter(v=>v!=='patio');
     if(k==='remodel')tick('addition');
@@ -506,7 +511,7 @@ function ballpark(){
     else if(k==='pressure'&&pick.length){
       const parts=[];
       if(pick.includes('house')){const H={'1':[300,500],'2':[450,800],'3':[650,1100]}[x.stories||'2'];add(H[0],H[1]);parts.push('house')}
-      if(pick.includes('driveway')||pick.includes('walks')){const f=num(x.flat);if(f)add(f*0.20,f*0.30);else add(120,300);parts.push('driveway and walks')}
+      if(pick.includes('driveway')||pick.includes('walks')){const f=num(x.flat);if(f)add(f*0.30,f*0.45);else add(150,350);parts.push('driveway and walks')}
       if(pick.includes('deck')){const f=num(x.deckArea);if(f)add(f*0.40,f*0.60);else add(150,350);parts.push('deck')}
       if(pick.includes('fence')){add(150,450);parts.push('fence')}
       if(lo){lo=Math.max(MIN_PW,lo);hi=Math.max(MIN_PW,hi)}
@@ -526,16 +531,16 @@ function ballpark(){
                edging:{small:[720,1200],medium:[1200,2500],large:[2500,5000]}};
       const N={creek:'dry creek bed',patio:'patio',fire:'fire circle',steps:'steps',wall:'retaining wall',edging:'stone edging'};
       /* Drawn pieces are priced by their real size. Anything only ticked in the form uses the rough size. */
-      const kind=l=>l.tool==='stone'?l.o.kind||'patio':l.tool,dl=(x.lines||[]).filter(l=>pick.includes(kind(l))),dk=[...new Set(dl.map(kind))];
+      const kind=stoneKind,dl=(x.lines||[]).filter(l=>pick.includes(kind(l))),dk=[...new Set(dl.map(kind))];
       const items=(pick.length?pick:['creek']).filter(p=>!dk.includes(p));
       items.forEach(p=>{const r=P[p]&&P[p][sc];if(r)add(r[0],r[1])});
       if(items.length>1){lo*=0.9;hi*=0.9}
       const dp=dl.length?jobPrice(k,dl):null;if(dp){lo+=dp.low;hi+=dp.high}
       if(items.length||dp){lo=Math.max(MIN_INSTALL,lo);hi=Math.max(MIN_INSTALL,hi)}
-      note=dl.map(l=>fmt(l.n)+(l.tool==='stone'?' sq ft ':' ft ')+N[kind(l)]).concat(items.map(p=>sc+' '+N[p])).join(', ')+(dp&&dp.part||dl.length&&!dp?'. The tall wall is priced separately':'')+(pick.includes('creek')||pick.includes('wall')?'. We check the slope and drainage from survey data before the final price.':'');
+      note=dl.map(l=>fmt(l.n)+(l.tool==='stone'?' sq ft ':' ft ')+(l.o.kind==='flag'?'flagstone ':'')+N[kind(l)]).concat(items.map(p=>sc+' '+N[p])).join(', ')+(dp&&dp.part||dl.length&&!dp?'. The tall wall is priced separately':'')+(pick.includes('creek')||pick.includes('wall')?'. We check the slope and drainage from survey data before the final price.':'');
     }
     else if(k==='cleanout'&&x.amount){
-      const R={truck:[250,500],trailer:[500,1000],big:[1200,3500]}[x.amount];add(R[0],R[1]);
+      const R={truck:[250,500],trailer:[800,1300],big:[1500,4000]}[x.amount];add(R[0],R[1]);
       if(x.kind==='debris'||x.kind==='mix'){lo*=1.15;hi*=1.25}
       note={truck:'about a pickup load',trailer:'about a trailer load',big:'several loads'}[x.amount]+(x.kind?', '+({brush:'brush and limbs',junk:'junk and furniture',debris:'building debris',mix:'a mix'}[x.kind]):'')+'. Includes hauling and dump fees.';
     }
@@ -562,7 +567,7 @@ function ballpark(){
     else if(k==='remodel'&&(sz||pick.length)){
       const area=sz||150;
       /* per sq ft of floor low, high, then the smallest job of that kind low, high */
-      const R={addition:[180,300,20000,45000],framing:[15,30,800,2000],roofing:[8,15,1500,4000],drywall:[10,18,1200,2500],
+      const R={addition:[160,275,20000,45000],framing:[15,30,800,2000],roofing:[11,18,1500,4000],drywall:[8,14,1000,2000],
                floors:[8,18,800,2000],paint:[3,6,400,900],other:[10,30,1000,3000]};
       const items=pick.length?pick:['other'];
       items.forEach(p=>{const r=R[p];if(r)add(Math.max(r[2],area*r[0]),Math.max(r[3],area*r[1]))});

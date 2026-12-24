@@ -550,7 +550,7 @@ function ballpark(){
       else{const n=x.freq==='biweekly'?15:28;note=money(V[0])+' to '+money(V[1])+' a visit, about '+n+(x.freq==='biweekly'?' every-other-week':' weekly')+' visits April through October'}
     }
     else if(k==='coop'&&x.model&&x.model!=='unsure'){
-      const C={townie:[3695,'The Townie'],walkin:[6295,'The Walk-In'],homestead:[11595,'The Homestead'],biome:[22995,'The Biome Run']}[x.model];
+      const C={townie:[4295,'The Townie'],walkin:[7495,'The Walk-In'],homestead:[13795,'The Homestead'],biome:[27395,'The Biome Run']}[x.model];
       if(x.model==='retrofit'){add(150,250);note='predator audit and retrofit of your existing coop. Bigger fixes are priced on site.'}
       else{add(C[0],C[0]*1.2);note=C[1]+', installed and ready for birds. Siting work like grading, clearing, a long haul or screening can cost extra; we pick the spot on your lot first.'}
     }

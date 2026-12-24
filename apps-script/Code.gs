@@ -184,7 +184,7 @@ function customerCopy_(r, folderId) {
   const priced = {};
   String(ballparkShownToCustomer_(r.summary) || '').split('\n').forEach(function (row) {
     const m = row.match(/^(.*): (\$[\d,]+ to \$[\d,]+)$/);
-    if (m) priced[plainText_(m[1])] = m[2];
+    if (m) priced[plainText_(m[1])] = m[2].replace(/^(\$[\d,]+) to \1$/, 'About $1');
   });
   const jobs = [];
   String(r.summary || '').split(/\r?\n/).forEach(function (line) {
@@ -193,7 +193,7 @@ function customerCopy_(r, folderId) {
   });
   if (!jobs.length && r.projects) jobs.push(plainText_(r.projects, 160));
   const rows = jobs.map(function (j) { return [j, priced[j] || 'We\u2019ll price this with you']; });
-  const anyPrice = rows.some(function (x) { return x[1].charAt(0) === '$'; });
+  const anyPrice = rows.some(function (x) { return x[1].indexOf('$') >= 0; });
 
   let plan = null;
   (r.photoLinks || []).forEach(function (p) {

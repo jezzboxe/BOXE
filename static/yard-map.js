@@ -270,8 +270,10 @@ function open(opts){
   /* Zoom 21 is as sharp as the photos get, so zoom 22 enlarges it. */
   const aerial=new Aerial({tileSize:512,maxNativeZoom:21,maxZoom:22,minZoom:8,keepBuffer:1}).addTo(map);
   aerial.on('tileunload',e=>{if(e.tile._stop)e.tile._stop.abort()});
-  aerial.on('tileerror',()=>{if(++tileFails===3){msg='The aerial photo isn\u2019t loading right now. You can close this and type a size instead.';paint()}});
-  aerial.on('tileload',()=>{if(tileFails>=3){msg='';paint()}tileFails=0});
+  aerial.on('tileerror',()=>{if(++tileFails===3){wait.remove();msg='The aerial photo isn\u2019t loading right now. You can close this and type a size instead.';paint()}});
+  /* Say something while the first photo is on its way, instead of a blank green box. */
+  const wait=document.createElement('p');wait.className='ym-wait';wait.setAttribute('role','status');wait.textContent='Loading the aerial photo\u2026';dlg.querySelector('#ymMap').appendChild(wait);
+  aerial.on('tileload',()=>{wait.remove();if(tileFails>=3){msg='';paint()}tileFails=0});
   const waterLayer=L.layerGroup().addTo(map),hillLayer=L.layerGroup().addTo(map),lotLayer=L.layerGroup().addTo(map),group=L.layerGroup().addTo(map);
 
   /* Property line: a dashed outline of their lot, with a button to hide it. */
@@ -500,7 +502,7 @@ function open(opts){
     if(!placed){
       const cur=dlg.querySelector('#ymQ'),val=q!==undefined?q:cur?cur.value:(opts.address||'');
       h='<form class="ym-find"><label for="ymQ">1. Find your home</label><div class="ym-row"><input id="ymQ" type="text" value="'+esc(val)+'" placeholder="Street address" autocomplete="street-address">'+
-        '<button class="ym-b" type="submit"'+(busy?' disabled':'')+'>'+(busy?'Looking\u2026':'Find')+'</button></div></form>'+note+
+        '<button class="ym-b" type="submit"'+(busy?' disabled':'')+'>'+(busy?'Looking\u2026':'Find')+'</button></div></form>'+note+(busy&&!note?'<p class="ym-p" role="status">Finding your address on the map.</p>':'')+
         (found.length?'<p class="ym-p">Which one is it?</p><div class="ym-list">'+found.map((f,i)=>btn('hit',esc(f.label),'line','data-i="'+i+'"')).join('')+'</div>':'')+
         (pin?'<p class="ym-p">Is this your place? You can drag the map if it\u2019s a little off.'+(lot?' The lot is about '+lotText(lot)+'.':'')+'</p>'+(lot?'<p class="ym-fine">The dashed property line is approximate, from county records. It isn\u2019t a survey.</p>':''):'')+
         '<div class="ym-row end">'+btn('locate','Use my location','ghost',busy?'disabled':'')+btn('place','Start drawing',pin?'':'ghost')+'</div>';

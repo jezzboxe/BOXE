@@ -88,7 +88,8 @@ const LINE={
     const R={pt:[35,50],composite:[50,75]}[l.o.material]||[35,75],up=l.o.height==='raised',out=l.o.remove==='yes';
     return [l.n*R[0]+(up?800:0)+(out?l.n*3:0),l.n*R[1]+(up?2500:0)+(out?l.n*6:0)];
   },
-  invasive(l){const R=BRUSH[l.o.density];return R?[l.n/43560*R[0],l.n/43560*R[1]]:null},
+  /* Not told how thick it is yet: show the whole spread, light to heavy. */
+  invasive(l){const R=BRUSH[l.o.density]||[BRUSH.light[0],BRUSH.heavy[1]];return [l.n/43560*R[0],l.n/43560*R[1]]},
   stone(l){
     if(l.tool==='creek')return [l.n*65,l.n*120];
     if(l.tool==='wall')return l.o.tall==='4'?null:[l.n*num(l.o.tall||2)*40,l.n*num(l.o.tall||2)*65];
@@ -130,7 +131,7 @@ const SRC=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new 
   try{const old=JSON.parse(sessionStorage.getItem('boxe_src')||'null');if(old&&(old.src||old.referrer)&&!v.src&&!v.referrer)return old;sessionStorage.setItem('boxe_src',JSON.stringify(v))}catch(e){}
   return v})();
 let s=blank();
-function blank(){return {types:[],picks:[],open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,yard:null,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
+function blank(){return {types:[],picks:[],under:{},open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,yard:null,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
 function d(k){if(!s.det[k])s.det[k]={size:'',surfaces:[]};return s.det[k]}
 
 function radios(path,name,opts,cur,stack){
@@ -211,11 +212,13 @@ function togglePick(id,on){
   if(!on)s.picks=s.picks.filter(x=>x!==id);
   syncTypes();
 }
+/* Some services sit under two headings. Count each pick once, where it was ticked. */
+function homeCat(id){const c=s.under[id];return c&&CATS.some(x=>x.k===c&&x.opts.includes(id))?c:(CATS.find(x=>x.opts.includes(id))||{}).k}
 function stepProject(){
   const picked=s.picks.map(id=>OPT[id][1]);
   let h=CAT_CSS+(s.yard?'':yardStart())+'<h3>What kind of project?</h3><p class="help">Tap one to see what we do. Pick as many as you need.</p><div class="ec-cats">';
   CATS.forEach(c=>{
-    const open=s.open.includes(c.k),n=c.opts.filter(id=>s.picks.includes(id)).length;
+    const open=s.open.includes(c.k),n=c.opts.filter(id=>s.picks.includes(id)&&homeCat(id)===c.k).length;
     h+='<button type="button" class="ec-cat'+(open?' open':'')+'" data-cat="'+c.k+'" aria-expanded="'+open+'" aria-controls="cat_'+c.k+'">'+
        '<img src="images/'+c.img+'" alt="" loading="lazy"><span class="ec-ct"><b>'+esc(c.label)+'</b><span>'+esc(c.sub)+'</span>'+
        (n?'<em class="ec-cn">'+n+' picked</em>':'')+'</span><span class="ec-chev" aria-hidden="true">'+(open?'\u2212':'+')+'</span></button>';
@@ -491,7 +494,7 @@ function ballpark(){
       if(big.length&&r&&x.sun!=='shade'){const m=ratePrice('conversion',[sum(big)]);note+='. A seeded meadow would run about '+money(m.low)+' to '+money(m.high)+(b.areas.length>1?' for the biggest part':'')+', if the spot gets sun'}
     }
     else if(k==='rain'&&sz&&ratePrice('rain',drawn(x))){const r=ratePrice('rain',drawn(x));lo=r.low;hi=r.high;note=fmt(sz)+' sq ft';if(x.source==='runoff'||x.source==='lowspot')note+='. Grading or an overflow path can add to this; we check the slope from survey data before we price it.'}
-    else if(k==='invasive'&&sz&&jobPrice(k,linesOf(k,x))){const p=jobPrice(k,linesOf(k,x));lo=p.low;hi=p.high;note=fmt(sz)+(sz===1?' acre':' acres')+(x.density?', '+x.density:'')}
+    else if(k==='invasive'&&sz&&jobPrice(k,linesOf(k,x))){const p=jobPrice(k,linesOf(k,x));lo=p.low;hi=p.high;note=fmt(sz)+(sz===1?' acre':' acres')+(x.density?', '+x.density:'. That covers light to heavy. Tell us how thick it is to narrow it down')}
     else if(k==='trail'&&sz){
       const L1=linesOf(k,x),p=jobPrice(k,L1),st=Math.round(sum(L1.map(l=>l.n*(l.steep!==undefined?l.steep:l.o.terrain==='steep'?1:0))));lo=p.low;hi=p.high;
       note=fmt(sz)+' ft of trail'+(st>=sz*.95?', hand-built on a slope':st>=sz*.05?', about '+fmt(st)+' ft of it hand-built on a slope':'')+(x.surface==='gravel'?', with gravel':'');
@@ -583,9 +586,10 @@ function priceNow(){
 }
 function soFar(){
   const pr=SHOW_BALLPARK?ballpark().filter(r=>r.low):[];if(!pr.length)return '';
-  return '<p class="sofar">Your range so far: <b>'+money(sum(pr.map(r=>r.low)))+' to '+money(sum(pr.map(r=>r.high)))+'</b></p>';
+  return '<p class="sofar">Your range so far: <b>'+span(sum(pr.map(r=>r.low)),sum(pr.map(r=>r.high)))+'</b></p>';
 }
-function jobRange(k){const b=ballpark().find(r=>r.type===k);return b&&b.low?'Roughly <b>'+money(b.low)+' to '+money(b.high)+'</b>':''}
+const span=(lo,hi)=>lo===hi?'about '+money(lo):money(lo)+' to '+money(hi);
+function jobRange(k){const b=ballpark().find(r=>r.type===k);return b&&b.low?(b.low===b.high?'About <b>'+money(b.low):'Roughly <b>'+span(b.low,b.high))+'</b>':''}
 function refreshPrice(){document.querySelectorAll('[data-price]').forEach(e=>{e.innerHTML=jobRange(e.dataset.price)});const b=$('#priceNow');if(b){const h=priceNow();if(b.innerHTML!==h)b.innerHTML=h}}
 
 /* Keep the answers in this tab, so a reload doesn't wipe them. Photos, drawings and contact details are not kept. */
@@ -625,11 +629,11 @@ function bpHTML(bp){
   const priced=bp.filter(r=>r.low),left=bp.filter(r=>!r.low).map(r=>r.label.toLowerCase());
   let h='<div class="bp"><div class="h">Ballpark from what you told us</div><table><tbody>'+bp.map(r=>'<tr><td>'+esc(r.label)+'<small>'+esc(r.note)+'</small></td><td class="n">'+(r.low?(r.low===r.high?'About '+money(r.low):money(r.low)+' to '+money(r.high)):'')+'</td></tr>').join('');
   if(priced.length>1){const lo=priced.reduce((a,r)=>a+r.low,0),hi=priced.reduce((a,r)=>a+r.high,0);h+='<tr class="t"><td>Together'+(left.length?'<small>Not counting: '+esc(left.join(', '))+'</small>':'')+'</td><td class="n">'+money(lo)+' to '+money(hi)+'</td></tr>'}
-  return h+'</tbody></table></div><p class="tip">This is a range, not a quote. Your written estimate comes after we review your photos, and sometimes a short site visit.</p>';
+  return h+'</tbody></table></div><p class="tip">This is a rough range, not a quote. The final price comes after we see your photos, and sometimes the site.</p>';
 }
 
 function renderProg(){
-  $('#prog').innerHTML=STEPS.map((n,i)=>'<li class="'+(sent?'done':i===step?'on':i<step?'done':'')+'"'+(i===step&&!sent?' aria-current="step"':'')+'><span>'+(i+1)+' '+n+'</span></li>').join('');
+  $('#prog').innerHTML=STEPS.map((n,i)=>'<li class="'+(sent?'done':i===step?'on':i<step?'done':'')+'"'+(i===step&&!sent?' aria-current="step"':'')+'>'+(i<step&&!sent&&!sending?'<button type="button" data-step="'+i+'" aria-label="Go back to '+n+'">'+(i+1)+' '+n+'</button>':'<span>'+(i+1)+' '+n+'</span>')+'</li>').join('');
 }
 function render(){
   renderProg();$('#err').hidden=!!sending||sent;
@@ -784,7 +788,7 @@ function getPath(path){const k=path.split('.');let o=s;for(let i=0;i<k.length;i+
 const form=$('#form');
 form.addEventListener('input',ev=>{
   const el=ev.target;
-  if(el.dataset.opt){const id=el.dataset.opt;togglePick(id,el.checked);render();const nx=document.querySelector('[data-opt="'+id+'"]');if(nx)nx.focus();return}
+  if(el.dataset.opt){const id=el.dataset.opt,box=el.closest('.ec-copts'),at=box?box.id:'';if(at)s.under[id]=at.slice(4);togglePick(id,el.checked);render();const nx=document.querySelector((at?'#'+at+' ':'')+'[data-opt="'+id+'"]');if(nx)nx.focus();return}
   if(el.dataset.type){const k=el.dataset.type;if(el.checked&&!s.types.includes(k))s.types.push(k);if(!el.checked)s.types=s.types.filter(x=>x!==k);s.types.sort((a,b)=>TYPES.findIndex(t=>t.k===a)-TYPES.findIndex(t=>t.k===b));return}
   if(el.dataset.multi){const arr=getPath(el.dataset.multi),i=arr.indexOf(el.value);if(el.checked&&i<0)arr.push(el.value);if(!el.checked&&i>=0)arr.splice(i,1);return}
   if(el.dataset.bool){s[el.dataset.bool]=el.checked;return}
@@ -793,6 +797,7 @@ form.addEventListener('input',ev=>{
   if(el.dataset.p){if(el.type==='radio'&&!el.checked)return;setPath(el.dataset.p,el.value);if(el.dataset.p==='det.conversion.now')delete d('conversion').field;{const m=/^det\.(\w+)\.(\w+)$/.exec(el.dataset.p),x=m&&d(m[1]);if(x&&x.lines&&(FIELDS[m[1]]||[]).includes(m[2]))x.lines.forEach(l=>{l.o[m[2]]=el.value;if(m[2]==='terrain')l.steep=undefined})}if(/^det\.\w+\.size$/.test(el.dataset.p))d(el.dataset.p.split('.')[1]).preset=d(el.dataset.p.split('.')[1]).mapped=false}
 });
 form.addEventListener('input',()=>{refreshPrice();keep()});
+$('#prog').addEventListener('click',ev=>{const b=ev.target.closest('[data-step]');if(b&&!sending&&!sent&&+b.dataset.step<step){step=+b.dataset.step;$('#err').textContent='';render()}});
 form.addEventListener('change',ev=>{if(ev.target.id==='photoIn'){addPhotos(ev.target.files);ev.target.value=''}});
 form.addEventListener('submit',async ev=>{
   ev.preventDefault();

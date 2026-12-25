@@ -98,3 +98,8 @@ html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
 .ec-cat.open{background:#ECE6D3!important;color:#161D15!important}.ec-cat.open .ec-ct span{color:#4F5246!important}.ec-cat.open .ec-ct .ec-cn{color:#FFFFFF!important}
 .ec-copts{background:#1B231A!important;border-color:#8E9483!important}.ec-copt{border-color:#6B7262!important}.ec-copt small{color:#B8B6A0!important}
 .pricenow .bp{border-color:#ECE6D3}.sofar{border-color:#8E9483}
+
+/* Garden drawings keep a warm paper card in the dark */
+.dwg{background:#E6DFCB;padding:10px;box-shadow:0 3px 10px rgba(0,0,0,.45)}
+.gd{border-top-color:#8E9483!important}
+.gd .gp{color:#E58A5C!important}.gd .gp span{color:#B8B6A0!important}

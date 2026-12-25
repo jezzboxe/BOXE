@@ -28,6 +28,7 @@ const TYPES=[
  {k:'cleanout',label:'Yard cleanout',sub:'Junk, brush and debris hauled off',est:'custom',unit:''},
  {k:'mowing',label:'Mowing',sub:'Regular lawn service',est:'mowing',unit:''},
  {k:'coop',label:'Chicken coop',sub:'Predator-proof coop and run, built on site',est:'coop',unit:''},
+ {k:'smallgarden',label:'Ready-designed garden',sub:'Seven small gardens with set prices',est:'custom',unit:''},
  {k:'foodforest',label:'Food forest or garden',sub:'Fruit trees, berries and raised beds',est:'foodforest',unit:''},
  {k:'homestead',label:'Homestead or rural project',sub:'Off-grid builds, land planning, consults',est:'custom',unit:''},
  {k:'other',label:'Something else',sub:'Tell us about it',est:'custom',unit:''}
@@ -138,6 +139,8 @@ const SRC=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new 
   const v={src:q.get('src')||q.get('utm_source')||'',campaign:q.get('utm_campaign')||'',medium:q.get('utm_medium')||'',referrer:ref,page:location.pathname};
   try{const old=JSON.parse(sessionStorage.getItem('boxe_src')||'null');if(old&&(old.src||old.referrer)&&!v.src&&!v.referrer)return old;sessionStorage.setItem('boxe_src',JSON.stringify(v))}catch(e){}
   return v})();
+/* Ready-designed gardens: starting price, name, size. gardens.html lists the same prices, so change both together. */
+const PLANS={curb:[1095,'Curb strip garden','16 by 4 ft strip by the street'],fence:[1335,'Living fence','20 ft berry hedge'],bird:[1495,'Bird kitchen','12 by 7 ft, berries, seeds and a stone bath'],crevice:[1995,'Crevice garden','8 by 5 ft, limestone slabs and tough natives'],spiral:[2195,'Herb spiral','6 ft across, stacked limestone'],downspout:[2245,'Downspout garden','11 by 9 ft bed with a 13 ft stone creek'],arch:[2795,'Edible archway','Two cedar beds with an arch between them']};
 let s=blank();
 function blank(){return {types:[],picks:[],under:{},open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,yard:null,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
 function d(k){if(!s.det[k])s.det[k]={size:'',surfaces:[]};return s.det[k]}
@@ -172,12 +175,13 @@ const OPT={
  trail:['trail','Trail building','Woodland paths and trails'],
  invasive:['invasive','Invasive plant removal','Bush honeysuckle and other invaders'],
  coop:['coop','Chicken coop','Predator-proof coop and run, built on site'],
+ smallgarden:['smallgarden','Ready-designed garden','Herb spiral, bird kitchen, curb strip and more, with set prices'],
  foodforest:['foodforest','Food forest or garden','Fruit trees, berries and raised beds'],
  homestead:['homestead','Homestead or off-grid build','Cabins, outbuildings, footbridges, land planning'],
  other:['other','Something else','Tell us about it on the next pages']
 };
 const CATS=[
- {k:'yard',label:'Yard and native plantings',sub:'Lawn swaps, native beds, cleanup and care',img:'hero-native-800.webp',opts:['lawn','beds','foodforest','raingarden','coop','cleanout','mowing']},
+ {k:'yard',label:'Yard and native plantings',sub:'Lawn swaps, native beds, cleanup and care',img:'hero-native-800.webp',opts:['lawn','beds','smallgarden','foodforest','raingarden','coop','cleanout','mowing']},
  {k:'water',label:'Water and drainage',sub:'Wet yards, rain gardens, dry creek beds',img:'work11-800.webp',opts:['wetspot','raingarden','creek','downspout']},
  {k:'stone',label:'Stone and outdoor living',sub:'Patios, walls, steps, decks and fences',img:'hero1-800.webp',opts:['patio','wall','creek','deck','fence']},
  {k:'build',label:'Building and repair',sub:'Additions, roofs, remodels and repairs',img:'r1-framing-trusses-800.webp',opts:['remodel','inside','roof','deck','fence','repair','pressure']},
@@ -330,6 +334,9 @@ function jobFields(k){
     h+='<fieldset><legend>Which coop?</legend>'+r('model',[['townie','The Townie','3 to 5 hens. Built for Bloomington city lots'],['walkin','The Walk-In','6 to 9 hens. Ellettsville and small county lots'],['homestead','The Homestead','10 to 25 birds. County lots of 1 acre or more'],['biome','The Biome Run','About 20 hens with rotation cells. County lots of 5/8 acre or more'],['retrofit','Fix the coop I have','Predator audit and retrofit of an existing coop'],['unsure','Not sure yet','We will suggest one for your lot']],true)+'</fieldset>';
     h+='<fieldset><legend>Where is the property?</legend>'+r('where',[['city','Bloomington city limits'],['county','Monroe County, outside town'],['ellettsville','Ellettsville'],['unsure','Not sure']])+'</fieldset>';
     h+='<fieldset><legend>Is there an HOA?</legend>'+r('hoa',[['no','No'],['yes','Yes'],['unsure','Not sure']])+'</fieldset>';
+  }else if(k==='smallgarden'){
+    h+='<fieldset><legend>Which garden?</legend>'+r('plan',Object.keys(PLANS).map(p=>[p,PLANS[p][1],PLANS[p][2]+'. From '+money(PLANS[p][0])]).concat([['unsure','Not sure yet','We will suggest one for your yard']]),true)+'</fieldset>';
+    h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
   }else if(k==='foodforest'){
     h+='<fieldset><legend>Which size?</legend>'+r('pkg',[['patio','Patio Guild','A fruit tree guild and a raised bed, about 200 sq ft'],['grove','Backyard Grove','2 guilds, 2 raised beds and a berry hedge, about 800 sq ft'],['fulllot','Full Lot Forest','Front and back of a city lot, about 2,000 sq ft'],['homestead','Homestead Food Forest','A quarter acre or more, planted over 3 years'],['unsure','Not sure yet','We will suggest a layout for your yard']],true)+'</fieldset>';
     h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
@@ -554,6 +561,9 @@ function ballpark(){
       if(x.model==='retrofit'){add(150,250);note='predator audit and retrofit of your existing coop. Bigger fixes are priced on site.'}
       else{add(C[0],C[0]*1.2);note=C[1]+', installed and ready for birds. Siting work like grading, clearing, a long haul or screening can cost extra; we pick the spot on your lot first.'}
     }
+    else if(k==='smallgarden'&&PLANS[x.plan]){
+      const G=PLANS[x.plan];add(G[0],G[0]*1.25);note=G[1]+', '+G[2].charAt(0).toLowerCase()+G[2].slice(1)+', installed and planted. Slopes, long hauls, tight access or a bigger size can cost extra.';
+    }
     else if(k==='foodforest'&&x.pkg&&FOOD[x.pkg]){
       const F=FOOD[x.pkg];
       add(F[0],F[1]);note=F[2]+'. A general range: slopes, poor soil, tree removal, deer fencing or hard access can cost extra.';
@@ -577,6 +587,7 @@ function ballpark(){
       :k==='other'?'We will send a range after reading your description, usually within two business days.'
       :(k==='beds'||k==='rain')&&sz>HAND_MAX?'That is a lot of ground to plant by hand, so we will price it with you. A seeded meadow covers this much space for far less.'
       :k==='conversion'&&sz>LAWN_MAX?'At this size we work with tractors and price it by the acre, which costs a lot less per sq ft than a small yard. We\u2019ll price it with you.'
+      :k==='smallgarden'?'These run from about $1,100 to $2,800. We will suggest one after we look over your yard.'
       :k==='foodforest'?'Packages start around $2,400. We will suggest a size and a price after we look over your yard.'
       :'We will price this one after we look over your answers and photos.';
     const byHand=(k==='beds'||k==='rain')&&sz>HAND_MAX||k==='conversion'&&sz>LAWN_MAX;
@@ -855,6 +866,8 @@ if(!restored)try{const q=new URLSearchParams(location.search).get('type');if(q)q
 /* Open a category from ?cat= or a known ?src= tag, and turn any ?type= picks into category picks. */
 if(!restored)try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_SRC[SRC.src];if(c&&CATS.some(x=>x.k===c))s.open=[c];
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
+/* gardens.html links here with ?type=smallgarden&plan=spiral and so on. */
+if(!restored)try{const q=new URLSearchParams(location.search).get('plan');if(q&&Object.prototype.hasOwnProperty.call(PLANS,q)&&s.types.includes('smallgarden')){d('smallgarden').plan=q;step=1}}catch(e){}
 render();
 /* The Draw your yard buttons on other pages link here with ?draw=1, or ?draw=trail, fence, creek and so on. */
 /* A saved drawing opens from the part of the address after #. It comes off the address bar once read. */

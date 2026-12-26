@@ -337,6 +337,7 @@ function jobFields(k){
   }else if(k==='smallgarden'){
     h+='<fieldset><legend>Which garden?</legend>'+r('plan',Object.keys(PLANS).map(p=>[p,PLANS[p][1],PLANS[p][2]+'. From '+money(PLANS[p][0])]).concat([['unsure','Not sure yet','We will suggest one for your yard']]),true)+'</fieldset>';
     h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
+    h+='<fieldset><legend>Want the first build deal?</legend>'+r('first',[['yes','Yes, if it is still open','10% off for the first of each garden. We take photos over the first year.'],['no','No thanks','']])+'</fieldset>';
   }else if(k==='foodforest'){
     h+='<fieldset><legend>Which size?</legend>'+r('pkg',[['patio','Patio Guild','A fruit tree guild and a raised bed, about 200 sq ft'],['grove','Backyard Grove','2 guilds, 2 raised beds and a berry hedge, about 800 sq ft'],['fulllot','Full Lot Forest','Front and back of a city lot, about 2,000 sq ft'],['homestead','Homestead Food Forest','A quarter acre or more, planted over 3 years'],['unsure','Not sure yet','We will suggest a layout for your yard']],true)+'</fieldset>';
     h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
@@ -562,7 +563,7 @@ function ballpark(){
       else{add(C[0],C[0]*1.2);note=C[1]+', installed and ready for birds. Siting work like grading, clearing, a long haul or screening can cost extra; we pick the spot on your lot first.'}
     }
     else if(k==='smallgarden'&&PLANS[x.plan]){
-      const G=PLANS[x.plan];add(G[0],G[0]*1.25);note=G[1]+', '+G[2].charAt(0).toLowerCase()+G[2].slice(1)+', installed and planted. Slopes, long hauls, tight access or a bigger size can cost extra.';
+      const G=PLANS[x.plan];add(G[0],G[0]*1.25);note=G[1]+', '+G[2].charAt(0).toLowerCase()+G[2].slice(1)+', installed and planted. Slopes, long hauls, tight access or a bigger size can cost extra.'+(x.first==='yes'?' If nobody has bought this one yet, 10% comes off your written estimate.':'');
     }
     else if(k==='foodforest'&&x.pkg&&FOOD[x.pkg]){
       const F=FOOD[x.pkg];
@@ -867,7 +868,7 @@ if(!restored)try{const q=new URLSearchParams(location.search).get('type');if(q)q
 if(!restored)try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_SRC[SRC.src];if(c&&CATS.some(x=>x.k===c))s.open=[c];
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
 /* gardens.html links here with ?type=smallgarden&plan=spiral and so on. */
-if(!restored)try{const q=new URLSearchParams(location.search).get('plan');if(q&&Object.prototype.hasOwnProperty.call(PLANS,q)&&s.types.includes('smallgarden')){d('smallgarden').plan=q;step=1}}catch(e){}
+if(!restored)try{const q=new URLSearchParams(location.search).get('plan');if(q&&Object.prototype.hasOwnProperty.call(PLANS,q)&&s.types.includes('smallgarden')){d('smallgarden').plan=q;step=1}if(new URLSearchParams(location.search).get('first')==='yes'&&s.types.includes('smallgarden')){d('smallgarden').first='yes';step=1}}catch(e){}
 render();
 /* The Draw your yard buttons on other pages link here with ?draw=1, or ?draw=trail, fence, creek and so on. */
 /* A saved drawing opens from the part of the address after #. It comes off the address bar once read. */

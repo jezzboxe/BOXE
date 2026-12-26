@@ -28,7 +28,7 @@ const TYPES=[
  {k:'cleanout',label:'Yard cleanout',sub:'Junk, brush and debris hauled off',est:'custom',unit:''},
  {k:'mowing',label:'Mowing',sub:'Regular lawn service',est:'mowing',unit:''},
  {k:'coop',label:'Chicken coop',sub:'Predator-proof coop and run, built on site',est:'coop',unit:''},
- {k:'smallgarden',label:'Ready-designed garden',sub:'Six small gardens with set prices',est:'custom',unit:''},
+ {k:'smallgarden',label:'Ready-designed garden',sub:'Seven small gardens with set prices',est:'custom',unit:''},
  {k:'foodforest',label:'Food forest or garden',sub:'Fruit trees, berries and raised beds',est:'foodforest',unit:''},
  {k:'homestead',label:'Homestead or rural project',sub:'Off-grid builds, land planning, consults',est:'custom',unit:''},
  {k:'other',label:'Something else',sub:'Tell us about it',est:'custom',unit:''}
@@ -140,7 +140,7 @@ const SRC=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new 
   try{const old=JSON.parse(sessionStorage.getItem('boxe_src')||'null');if(old&&(old.src||old.referrer)&&!v.src&&!v.referrer)return old;sessionStorage.setItem('boxe_src',JSON.stringify(v))}catch(e){}
   return v})();
 /* Ready-designed gardens: starting price, name, size. /gardens.html lists the same prices, so change both together. */
-const PLANS={fence:[1335,'Living fence','20 ft berry hedge'],bird:[1495,'Bird kitchen','12 by 7 ft, berries, seeds and a stone bath'],crevice:[1995,'Crevice garden','8 by 5 ft, limestone slabs and tough natives'],spiral:[2195,'Herb spiral','6 ft across, stacked limestone'],downspout:[2245,'Downspout garden','11 by 9 ft bed with a 13 ft stone creek'],arch:[2795,'Edible archway','Two cedar beds with an arch between them']};
+const PLANS={curb:[1095,'Curb strip garden','16 by 4 ft strip by the street'],fence:[1335,'Living fence','20 ft berry hedge'],bird:[1495,'Bird kitchen','12 by 7 ft, berries, seeds and a stone bath'],crevice:[1995,'Crevice garden','8 by 5 ft, limestone slabs and tough natives'],spiral:[2195,'Herb spiral','6 ft across, stacked limestone'],downspout:[2245,'Downspout garden','11 by 9 ft bed with a 13 ft stone creek'],arch:[2795,'Edible archway','Two cedar beds with an arch between them']};
 let s=blank();
 function blank(){return {types:[],picks:[],under:{},open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,yard:null,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
 function d(k){if(!s.det[k])s.det[k]={size:'',surfaces:[]};return s.det[k]}
@@ -175,7 +175,7 @@ const OPT={
  trail:['trail','Trail building','Woodland paths and trails'],
  invasive:['invasive','Invasive plant removal','Bush honeysuckle and other invaders'],
  coop:['coop','Chicken coop','Predator-proof coop and run, built on site'],
- smallgarden:['smallgarden','Ready-designed garden','Herb spiral, bird kitchen, living fence and more, with set prices'],
+ smallgarden:['smallgarden','Ready-designed garden','Herb spiral, bird kitchen, curb strip and more, with set prices'],
  foodforest:['foodforest','Food forest or garden','Fruit trees, berries and raised beds'],
  homestead:['homestead','Homestead or off-grid build','Cabins, outbuildings, footbridges, land planning'],
  other:['other','Something else','Tell us about it on the next pages']
@@ -337,6 +337,7 @@ function jobFields(k){
   }else if(k==='smallgarden'){
     h+='<fieldset><legend>Which garden?</legend>'+r('plan',Object.keys(PLANS).map(p=>[p,PLANS[p][1],PLANS[p][2]+'. From '+money(PLANS[p][0])]).concat([['unsure','Not sure yet','We will suggest one for your yard']]),true)+'</fieldset>';
     h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
+    h+='<fieldset><legend>Want the first build deal?</legend>'+r('first',[['yes','Yes, if it is still open','10% off for the first of each garden. We take photos over the first year.'],['no','No thanks','']])+'</fieldset>';
   }else if(k==='foodforest'){
     h+='<fieldset><legend>Which size?</legend>'+r('pkg',[['patio','Patio Guild','A fruit tree guild and a raised bed, about 200 sq ft'],['grove','Backyard Grove','2 guilds, 2 raised beds and a berry hedge, about 800 sq ft'],['fulllot','Full Lot Forest','Front and back of a city lot, about 2,000 sq ft'],['homestead','Homestead Food Forest','A quarter acre or more, planted over 3 years'],['unsure','Not sure yet','We will suggest a layout for your yard']],true)+'</fieldset>';
     h+='<fieldset><legend>Sun</legend>'+r('sun',SUN)+'</fieldset>';
@@ -562,7 +563,7 @@ function ballpark(){
       else{add(C[0],C[0]*1.2);note=C[1]+', installed and ready for birds. Siting work like grading, clearing, a long haul or screening can cost extra; we pick the spot on your lot first.'}
     }
     else if(k==='smallgarden'&&PLANS[x.plan]){
-      const G=PLANS[x.plan];add(G[0],G[0]*1.25);note=G[1]+', '+G[2].charAt(0).toLowerCase()+G[2].slice(1)+', installed and planted. Slopes, long hauls, tight access or a bigger size can cost extra.';
+      const G=PLANS[x.plan];add(G[0],G[0]*1.25);note=G[1]+', '+G[2].charAt(0).toLowerCase()+G[2].slice(1)+', installed and planted. Slopes, long hauls, tight access or a bigger size can cost extra.'+(x.first==='yes'?' If nobody has bought this one yet, 10% comes off your written estimate.':'');
     }
     else if(k==='foodforest'&&x.pkg&&FOOD[x.pkg]){
       const F=FOOD[x.pkg];
@@ -587,7 +588,7 @@ function ballpark(){
       :k==='other'?'We will send a range after reading your description, usually within two business days.'
       :(k==='beds'||k==='rain')&&sz>HAND_MAX?'That is a lot of ground to plant by hand, so we will price it with you. A seeded meadow covers this much space for far less.'
       :k==='conversion'&&sz>LAWN_MAX?'At this size we work with tractors and price it by the acre, which costs a lot less per sq ft than a small yard. We\u2019ll price it with you.'
-      :k==='smallgarden'?'These run from about $1,350 to $2,800. We will suggest one after we look over your yard.'
+      :k==='smallgarden'?'These run from about $1,100 to $2,800. We will suggest one after we look over your yard.'
       :k==='foodforest'?'Packages start around $2,400. We will suggest a size and a price after we look over your yard.'
       :'We will price this one after we look over your answers and photos.';
     const byHand=(k==='beds'||k==='rain')&&sz>HAND_MAX||k==='conversion'&&sz>LAWN_MAX;
@@ -867,7 +868,7 @@ if(!restored)try{const q=new URLSearchParams(location.search).get('type');if(q)q
 if(!restored)try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_SRC[SRC.src];if(c&&CATS.some(x=>x.k===c))s.open=[c];
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
 /* /gardens.html links here with ?type=smallgarden&plan=spiral and so on. */
-if(!restored)try{const q=new URLSearchParams(location.search).get('plan');if(q&&Object.prototype.hasOwnProperty.call(PLANS,q)&&s.types.includes('smallgarden')){d('smallgarden').plan=q;step=1}}catch(e){}
+if(!restored)try{const q=new URLSearchParams(location.search).get('plan');if(q&&Object.prototype.hasOwnProperty.call(PLANS,q)&&s.types.includes('smallgarden')){d('smallgarden').plan=q;step=1}if(new URLSearchParams(location.search).get('first')==='yes'&&s.types.includes('smallgarden')){d('smallgarden').first='yes';step=1}}catch(e){}
 render();
 /* The Draw your yard buttons on other pages link here with ?draw=1, or ?draw=trail, fence, creek and so on. */
 /* A saved drawing opens from the part of the address after #. It comes off the address bar once read. */

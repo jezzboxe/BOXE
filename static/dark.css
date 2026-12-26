@@ -103,3 +103,6 @@ html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
 .dwg{background:#E6DFCB;padding:10px;box-shadow:0 3px 10px rgba(0,0,0,.45)}
 .gd{border-top-color:#8E9483!important}
 .gd .gp{color:#E58A5C!important}.gd .gp span{color:#B8B6A0!important}
+.dwg figcaption{color:#1F241C!important}
+.when,.when div{border-color:#4A5546!important}.when dt{color:#A9C48F!important}
+.firstbuild{background:#1E271D;border-color:#8E9483}.firstbuild .fine{color:#B8B6A0}

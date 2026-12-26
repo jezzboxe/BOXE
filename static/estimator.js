@@ -28,7 +28,7 @@ const TYPES=[
  {k:'cleanout',label:'Yard cleanout',sub:'Junk, brush and debris hauled off',est:'custom',unit:''},
  {k:'mowing',label:'Mowing',sub:'Regular lawn service',est:'mowing',unit:''},
  {k:'coop',label:'Chicken coop',sub:'Predator-proof coop and run, built on site',est:'coop',unit:''},
- {k:'smallgarden',label:'Ready-designed garden',sub:'Seven small gardens with set prices',est:'custom',unit:''},
+ {k:'smallgarden',label:'Ready-designed garden',sub:'Six small gardens with set prices',est:'custom',unit:''},
  {k:'foodforest',label:'Food forest or garden',sub:'Fruit trees, berries and raised beds',est:'foodforest',unit:''},
  {k:'homestead',label:'Homestead or rural project',sub:'Off-grid builds, land planning, consults',est:'custom',unit:''},
  {k:'other',label:'Something else',sub:'Tell us about it',est:'custom',unit:''}
@@ -140,7 +140,7 @@ const SRC=(()=>{let q;try{q=new URLSearchParams(location.search)}catch(e){q=new 
   try{const old=JSON.parse(sessionStorage.getItem('boxe_src')||'null');if(old&&(old.src||old.referrer)&&!v.src&&!v.referrer)return old;sessionStorage.setItem('boxe_src',JSON.stringify(v))}catch(e){}
   return v})();
 /* Ready-designed gardens: starting price, name, size. /gardens.html lists the same prices, so change both together. */
-const PLANS={curb:[1095,'Curb strip garden','16 by 4 ft strip by the street'],fence:[1335,'Living fence','20 ft berry hedge'],bird:[1495,'Bird kitchen','12 by 7 ft, berries, seeds and a stone bath'],crevice:[1995,'Crevice garden','8 by 5 ft, limestone slabs and tough natives'],spiral:[2195,'Herb spiral','6 ft across, stacked limestone'],downspout:[2245,'Downspout garden','11 by 9 ft bed with a 13 ft stone creek'],arch:[2795,'Edible archway','Two cedar beds with an arch between them']};
+const PLANS={fence:[1335,'Living fence','20 ft berry hedge'],bird:[1495,'Bird kitchen','12 by 7 ft, berries, seeds and a stone bath'],crevice:[1995,'Crevice garden','8 by 5 ft, limestone slabs and tough natives'],spiral:[2195,'Herb spiral','6 ft across, stacked limestone'],downspout:[2245,'Downspout garden','11 by 9 ft bed with a 13 ft stone creek'],arch:[2795,'Edible archway','Two cedar beds with an arch between them']};
 let s=blank();
 function blank(){return {types:[],picks:[],under:{},open:[],prop:{address:'',city:'Bloomington',zip:'',kind:'',owner:''},det:{},desc:'',access:'',gate:'',photos:[],timing:'',budget:'',costshare:false,yard:null,contact:{name:'',email:'',phone:'',pref:'',heard:''}}}
 function d(k){if(!s.det[k])s.det[k]={size:'',surfaces:[]};return s.det[k]}
@@ -175,7 +175,7 @@ const OPT={
  trail:['trail','Trail building','Woodland paths and trails'],
  invasive:['invasive','Invasive plant removal','Bush honeysuckle and other invaders'],
  coop:['coop','Chicken coop','Predator-proof coop and run, built on site'],
- smallgarden:['smallgarden','Ready-designed garden','Herb spiral, bird kitchen, curb strip and more, with set prices'],
+ smallgarden:['smallgarden','Ready-designed garden','Herb spiral, bird kitchen, living fence and more, with set prices'],
  foodforest:['foodforest','Food forest or garden','Fruit trees, berries and raised beds'],
  homestead:['homestead','Homestead or off-grid build','Cabins, outbuildings, footbridges, land planning'],
  other:['other','Something else','Tell us about it on the next pages']
@@ -588,7 +588,7 @@ function ballpark(){
       :k==='other'?'We will send a range after reading your description, usually within two business days.'
       :(k==='beds'||k==='rain')&&sz>HAND_MAX?'That is a lot of ground to plant by hand, so we will price it with you. A seeded meadow covers this much space for far less.'
       :k==='conversion'&&sz>LAWN_MAX?'At this size we work with tractors and price it by the acre, which costs a lot less per sq ft than a small yard. We\u2019ll price it with you.'
-      :k==='smallgarden'?'These run from about $1,100 to $2,800. We will suggest one after we look over your yard.'
+      :k==='smallgarden'?'These run from about $1,350 to $2,800. We will suggest one after we look over your yard.'
       :k==='foodforest'?'Packages start around $2,400. We will suggest a size and a price after we look over your yard.'
       :'We will price this one after we look over your answers and photos.';
     const byHand=(k==='beds'||k==='rain')&&sz>HAND_MAX||k==='conversion'&&sz>LAWN_MAX;

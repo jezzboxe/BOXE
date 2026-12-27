@@ -108,3 +108,5 @@ html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
 .firstbuild{background:#1E271D;border-color:#8E9483}.firstbuild .fine{color:#B8B6A0}
 .gets{border-color:#4A5546}.gets h4,.expect b,.inc b{color:#A9C48F}.gets li::before{border-color:#E08A5C}
 .jobgo li{border-color:#8E9483}.jobgo h3::before{color:#E08A5C}
+/* buttons that sit on a light card stay dark on dark mode */
+[style*="background:#FBF8F0"] .btn.ghost,[style*="background: #FBF8F0"] .btn.ghost,[style*="background:#FFFFFF"] .btn.ghost,[style*="background: #FFFFFF"] .btn.ghost{color:#1F241C!important;border-color:#1F241C!important}

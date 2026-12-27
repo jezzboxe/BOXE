@@ -725,3 +725,6 @@ a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
 .gal.two .photo:last-child:nth-child(2){grid-column:auto;aspect-ratio:4/3}}
 @media (min-width:901px){.carelist li:has(.gets)>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:44px;align-content:start}.carelist li:has(.gets)>div>:not(.gets){grid-column:1}.carelist li:has(.gets)>div>.gets{grid-column:2;grid-row:1/span 4;margin-top:0;border-top:0;padding-top:4px}}
 @media (max-width:760px){main>section:first-child figure>img[style*="420px"]{height:230px!important}}
+.sub .btn.sm{margin-top:14px}
+@media (max-width:760px){.pairs .cat .photo{position:relative;min-height:92px}.pairs .cat .photo img{position:absolute;inset:0}}
+.band .solo h2+.photo{margin-top:20px}

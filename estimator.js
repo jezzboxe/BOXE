@@ -623,7 +623,7 @@ function restore(){
   try{
     const q=new URLSearchParams(location.search),nav=(performance.getEntriesByType('navigation')[0]||{}).type;
     /* A link that opens a certain project or the map starts fresh, unless the page was reloaded. */
-    if(/^#yard=/.test(location.hash)||(nav!=='reload'&&nav!=='back_forward'&&['type','cat','draw'].some(k=>q.has(k))))return false;
+    if(/^#yard=/.test(location.hash)||(nav!=='reload'&&nav!=='back_forward'&&['type','cat','draw','pick'].some(k=>q.has(k))))return false;
     const o=JSON.parse(sessionStorage.getItem(DRAFT)||'null');if(!o||!o.s||!Array.isArray(o.s.types)||!o.s.types.length)return false;
     const b=blank();s={...b,...o.s,prop:{...b.prop,...o.s.prop},photos:[],yard:null,contact:b.contact};
     s.types=s.types.filter(k=>T[k]);s.picks=(s.picks||[]).filter(id=>OPT[id]);if(!s.types.length){s=blank();return false}
@@ -867,6 +867,9 @@ if(!restored)try{const q=new URLSearchParams(location.search).get('type');if(q)q
 /* Open a category from ?cat= or a known ?src= tag, and turn any ?type= picks into category picks. */
 if(!restored)try{const q=new URLSearchParams(location.search);const c=q.get('cat')||CAT_FROM_SRC[SRC.src];if(c&&CATS.some(x=>x.k===c))s.open=[c];
   s.types.slice().forEach(k=>{const id=Object.keys(OPT).find(i=>OPT[i][0]===k);if(id&&!s.picks.includes(id))s.picks.push(id);const cat=CATS.find(x=>x.opts.includes(id));if(cat&&!s.open.includes(cat.k))s.open.push(cat.k)});syncTypes()}catch(e){}
+/* Price buttons on the service pages: ?pick=fence ticks that job and opens its questions. &pkg= and &model= pick a food forest size or a coop. */
+if(!restored)try{const q=new URLSearchParams(location.search),id=q.get('pick');if(id&&Object.prototype.hasOwnProperty.call(OPT,id)){togglePick(id,true);const c=homeCat(id);if(c&&!s.open.includes(c))s.open.push(c);
+  const k=OPT[id][0],set=(f,ok)=>{const v=q.get(f);if(v&&ok.includes(v))d(k)[f]=v};if(k==='foodforest')set('pkg',['patio','grove','fulllot','homestead']);if(k==='coop')set('model',['townie','walkin','homestead','biome','retrofit']);step=1}}catch(e){}
 /* gardens.html links here with ?type=smallgarden&plan=spiral and so on. */
 if(!restored)try{const q=new URLSearchParams(location.search).get('plan');if(q&&Object.prototype.hasOwnProperty.call(PLANS,q)&&s.types.includes('smallgarden')){d('smallgarden').plan=q;step=1}if(new URLSearchParams(location.search).get('first')==='yes'&&s.types.includes('smallgarden')){d('smallgarden').first='yes';step=1}}catch(e){}
 render();

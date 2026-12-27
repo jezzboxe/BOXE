@@ -17,12 +17,21 @@
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const root = new URL('.', import.meta.url).pathname;
 const site = JSON.parse(readFileSync(join(root, 'site.json'), 'utf8'));
 const part = (n) => readFileSync(join(root, 'partials', n), 'utf8');
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const fill = (tpl, vals) => tpl.replace(/\{\{(\w+)\}\}/g, (_, k) => vals[k] ?? '');
+// Adds ?v=... to our own styles and scripts. It changes whenever the file does, so browsers never mix a new page with old styles.
+const stamps = {};
+const stamp = (h) => h.replace(/((?:href|src)=")\/([\w-]+\.(?:css|js))"/g, (all, a, f) => {
+  const file = join(root, 'static', f);
+  if (!existsSync(file)) return all;
+  stamps[f] ??= createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 8);
+  return `${a}/${f}?v=${stamps[f]}"`;
+});
 const ext = (href) => /^https?:/.test(href) ? ' target="_blank" rel="noopener noreferrer"' : '';
 
 const BUSINESS = `<script type="application/ld+json">{"@context":"https://schema.org","@type":"HomeAndConstructionBusiness","@id":"${site.domain}/#business","name":"BOXE Gardens LLC","url":"${site.domain}/","telephone":"+1-${site.phone}","email":"${site.email}","logo":"${site.domain}/images/boxe-logo.webp","sameAs":["https://www.instagram.com/boxegardens","https://maps.google.com/?cid=9821084615136031849"]}</script>`;
@@ -44,7 +53,7 @@ export function chrome({ title, description, image = '/images/hero1-800.webp', p
     mbar: mbar && mbar !== 'none' ? `<div class="mbar"><a class="call" href="tel:+18129550627">Call</a><a class="btn" href="${mbar}">Get a ballpark price</a></div>` : '',
     scripts,
   });
-  return { top: head + header, bottom: footer };
+  return { top: stamp(head + header), bottom: stamp(footer) };
 }
 
 function parsePage(text) {

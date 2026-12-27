@@ -705,3 +705,32 @@ a.btn.sm#planSave{display:inline-flex;align-items:center;text-decoration:none}
 .gal.six .photo{aspect-ratio:4/3}
 .firstbuild{border:2px solid #1F241C;padding:26px 30px 30px;max-width:760px;background:#FBF8F0}.firstbuild h2{margin:4px 0 0}.firstbuild p{margin:10px 0 0}.firstbuild .fine{font-size:15px!important;color:#4F5246}.firstbuild .btn{margin-top:18px}
 @media (max-width:540px){.firstbuild{padding:20px 18px 22px}}
+
+/* service page explanations */
+.sub{align-items:start}
+.sub .feel,.carelist .feel{color:var(--ink)}.sub .feel{font-size:19px!important;line-height:1.5}
+.gets{margin-top:16px;border-top:1px dashed #B9B6A6;padding-top:12px}.gets h4{margin:0 0 6px;font:600 14px/1.4 'IBM Plex Mono',monospace;color:#2F5D3A}
+.gets ul{list-style:none;margin:0;padding:0}.gets li{position:relative;padding:3px 0 3px 22px;font-size:17px!important;line-height:1.45!important}.gets li::before{content:"";position:absolute;left:2px;top:13px;width:9px;height:9px;border:1.5px solid #C2491B}
+.expect{margin-top:12px!important}.expect b,.inc b{color:#2F5D3A}
+.gcards .inc{margin:10px 0 0;font-size:16px!important;line-height:1.5!important}
+.twoup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 48px;margin-top:20px;align-items:start}.twoup .when{margin-top:16px}.twoup .when div{grid-template-columns:150px minmax(0,1fr)}
+.carelist li:has(.gets){align-items:flex-start;padding:28px 0}.carelist li>div{flex:1}.carelist li>div .gets li{display:block;border:0;padding:3px 0 3px 22px}.carelist .expect{color:var(--soft)}
+.jobgo{list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px 36px;counter-reset:j}
+.jobgo li{counter-increment:j;border-top:2px solid #1F241C;padding-top:12px}.jobgo h3{font-size:21px;margin:0 0 4px}.jobgo h3::before{content:counter(j) ". ";color:#C2491B}.jobgo p{margin:0;color:var(--soft);font-size:17px!important;line-height:1.5!important}
+@media (max-width:900px){.jobgo{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:760px){.twoup{grid-template-columns:1fr}
+.sub{gap:16px}.subs{gap:44px}.sub .pics .photo{aspect-ratio:16/9}.sub .pics.two .photo{aspect-ratio:1/1}.phero figure.photo img{height:230px}
+.pairs{gap:12px;margin-top:22px}.pairs .cat{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:stretch}.pairs .cat .photo{aspect-ratio:auto;height:100%;box-shadow:none!important}.pairs .cat .body{padding:12px 14px;gap:3px}.pairs .cat h3{font-size:18px;line-height:1.2}.pairs .cat p{font-size:15.5px!important;line-height:1.4!important}.pairs .cat .more{padding-top:2px;font-size:15px}}
+@media (max-width:540px){.jobgo{grid-template-columns:1fr;gap:16px}.twoup .when div{grid-template-columns:118px minmax(0,1fr)}
+.gal.two .photo:last-child:nth-child(2){grid-column:auto;aspect-ratio:4/3}}
+@media (min-width:901px){.carelist li:has(.gets)>div{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:44px;align-content:start}.carelist li:has(.gets)>div>:not(.gets){grid-column:1}.carelist li:has(.gets)>div>.gets{grid-column:2;grid-row:1/span 4;margin-top:0;border-top:0;padding-top:4px}}
+@media (max-width:760px){main>section:first-child figure>img[style*="420px"]{height:230px!important}}
+.sub .btn.sm{margin-top:14px}
+@media (max-width:760px){.pairs .cat .photo{position:relative;min-height:92px}.pairs .cat .photo img{position:absolute;inset:0}}
+.band .solo h2+.photo{margin-top:20px}
+/* home page contents list with small pictures */
+.toc a{display:grid;grid-template-columns:52px minmax(0,1fr) auto 132px;gap:4px 24px;align-items:center;padding:16px 0;text-decoration:none}
+.toc img{display:block;width:132px;height:88px;object-fit:cover;background:#FBF8F0;border:4px solid #FFFFFF;box-shadow:0 1px 4px rgba(31,36,28,.25);box-sizing:border-box}
+.tocmore{font-family:'IBM Plex Mono',monospace;font-size:15px}
+@media (max-width:760px){.home-contents li.toc>a{grid-template-columns:24px minmax(0,1fr) 84px!important;gap:4px 12px!important;padding:14px 0!important}.toc img{width:84px;height:64px;border-width:3px}.tocmore{display:none}}
+@media (max-width:760px){.home-contents ol li.toc>a>span:nth-child(2)>span:last-child{display:block;font-size:16px!important;line-height:1.35!important;margin-top:4px}}

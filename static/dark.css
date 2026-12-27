@@ -110,3 +110,4 @@ html body #request .tcard:has(input:checked){border-color:#ECE6D3!important}
 .jobgo li{border-color:#8E9483}.jobgo h3::before{color:#E08A5C}
 /* buttons that sit on a light card stay dark on dark mode */
 [style*="background:#FBF8F0"] .btn.ghost,[style*="background: #FBF8F0"] .btn.ghost,[style*="background:#FFFFFF"] .btn.ghost,[style*="background: #FFFFFF"] .btn.ghost{color:#1F241C!important;border-color:#1F241C!important}
+.toc img{border-color:#E6DFCB;filter:brightness(.92)}

@@ -12,6 +12,7 @@
 //   -->
 // Then the page's <main>...</main>, then any page-only <script> tags.
 // Optional <head-extra>...</head-extra> right after the settings adds lines to <head>.
+// A line like <!-- include: how-it-goes --> drops in partials/how-it-goes.html, for blocks shared by several pages.
 // The header, menu and footer come from partials/ and site.json, so every page stays in sync.
 
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, cpSync, rmSync, existsSync } from 'node:fs';
@@ -54,7 +55,7 @@ function parsePage(text) {
     const i = line.indexOf(':');
     if (i > 0) fm[line.slice(0, i).trim()] = line.slice(i + 1).trim();
   }
-  let rest = text.slice(m[0].length);
+  let rest = text.slice(m[0].length).replace(/<!-- include: ([\w-]+) -->/g, (_, n) => part(n + '.html').trim());
   let headExtra = '';
   const he = rest.match(/^\s*<head-extra>([\s\S]*?)<\/head-extra>/);
   if (he) { headExtra = he[1].trim(); rest = rest.slice(he[0].length); }
